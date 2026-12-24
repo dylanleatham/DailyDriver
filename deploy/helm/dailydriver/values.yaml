@@ -1,0 +1,31 @@
+# Defaults for this chart. Override them per environment with --values or --set.
+
+replicaCount: 1
+
+image:
+  # Empty uses the chart's name, as a local image a kind cluster loads.
+  repository: ""
+  # Empty uses the chart's appVersion.
+  tag: ""
+  pullPolicy: IfNotPresent
+
+service:
+  type: ClusterIP
+  port: 80
+
+# The port the container listens on (PORT).
+containerPort: 8080
+
+# OpenTelemetry: the OTLP/HTTP endpoint that receives traces, such as
+# http://otel-collector.observability:4318. Empty sends none.
+otel:
+  endpoint: ""
+  # Extra resource attributes, such as deployment.environment.name=dev.
+  resourceAttributes: ""
+
+resources:
+  requests:
+    cpu: 50m
+    memory: 64Mi
+  limits:
+    memory: 256Mi

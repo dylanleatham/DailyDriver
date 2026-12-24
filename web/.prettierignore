@@ -1,0 +1,6 @@
+pnpm-lock.yaml
+node_modules/
+dist/
+coverage/
+# Helm templates are Go templates, not YAML Prettier can parse.
+deploy/
