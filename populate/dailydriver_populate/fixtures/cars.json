@@ -1,0 +1,38 @@
+[
+  {
+    "slug": "fixture-coupe-a",
+    "brand": "Fixture Motors (test data)",
+    "name": "Fixture Coupe A",
+    "summary": "Test data only: a made-up coupe used by the fixture provider.",
+    "year_introduced": 2001,
+    "kind": "Test coupe",
+    "in_production": false,
+    "color": [200, 60, 60],
+    "credit": "Test data, not a real credit",
+    "license": "TEST-ONLY"
+  },
+  {
+    "slug": "fixture-sedan-b",
+    "brand": "Fixture Motors (test data)",
+    "name": "Fixture Sedan B",
+    "summary": "Test data only: a made-up sedan used by the fixture provider.",
+    "year_introduced": 2005,
+    "kind": "Test sedan",
+    "in_production": false,
+    "color": [60, 160, 60],
+    "credit": "Test data, not a real credit",
+    "license": "TEST-ONLY"
+  },
+  {
+    "slug": "fixture-wagon-c",
+    "brand": "Fixture Motors (test data)",
+    "name": "Fixture Wagon C",
+    "summary": "Test data only: a made-up wagon used by the fixture provider.",
+    "year_introduced": 2010,
+    "kind": "Test wagon",
+    "in_production": false,
+    "color": [60, 60, 200],
+    "credit": "Test data, not a real credit",
+    "license": "TEST-ONLY"
+  }
+]
