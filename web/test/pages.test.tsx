@@ -1,4 +1,4 @@
-import { render, screen } from "@testing-library/react";
+import { cleanup, render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { App } from "../src/App";
@@ -18,6 +18,7 @@ function json(body: unknown, status = 200) {
 }
 
 afterEach(() => {
+  cleanup();
   vi.unstubAllGlobals();
   history.pushState({}, "", "/");
 });
@@ -31,12 +32,12 @@ describe("TodayPage", () => {
     vi.stubGlobal("fetch", fetchMock);
     render(<TodayPage />);
     expect(screen.getByText("Loading…")).toBeTruthy();
-    expect(
-      (await screen.findByRole("heading", { level: 1 })).textContent,
-    ).toBe(car.name);
-    expect(screen.getByRole("img", { name: car.name }).getAttribute("src")).toBe(
-      car.photo_url,
+    expect((await screen.findByRole("heading", { level: 1 })).textContent).toBe(
+      car.name,
     );
+    expect(
+      screen.getByRole("img", { name: car.name }).getAttribute("src"),
+    ).toBe(car.photo_url);
     await userEvent.click(screen.getByRole("button", { name: "Got it" }));
     expect(await screen.findByText("Learned")).toBeTruthy();
     expect(screen.queryByRole("button", { name: "Got it" })).toBeNull();
