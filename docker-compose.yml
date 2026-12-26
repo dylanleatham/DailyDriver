@@ -1,0 +1,48 @@
+services:
+  db:
+    image: postgres:17
+    environment:
+      POSTGRES_USER: dailydriver
+      POSTGRES_PASSWORD: dailydriver
+      POSTGRES_DB: dailydriver
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U dailydriver -d dailydriver"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+
+  app:
+    build: .
+    ports:
+      - "8080:8080"
+    environment:
+      DATABASE_URL: postgres://dailydriver:dailydriver@db:5432/dailydriver?sslmode=disable
+      PHOTO_DIR: /data/photos
+    volumes:
+      - photos:/data/photos
+    depends_on:
+      db:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "/server", "healthcheck"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+
+  populate:
+    build: ./populate
+    profiles: [tools]
+    environment:
+      DATABASE_URL: postgres://dailydriver:dailydriver@db:5432/dailydriver?sslmode=disable
+      PHOTO_DIR: /data/photos
+    volumes:
+      - photos:/data/photos
+    depends_on:
+      app:
+        condition: service_healthy
+
+volumes:
+  pgdata:
+  photos:

@@ -39,6 +39,9 @@ func TestWeb(t *testing.T) {
 			t.Errorf("%s reached the fallback", tt.path)
 		}
 	}
+	if status, _ := get(t, h, http.MethodPost, "/garage"); status != 405 {
+		t.Errorf("POST /garage = %d, want 405", status)
+	}
 	if status, _ := get(t, New(Config{WebDir: t.TempDir()}), http.MethodGet, "/"); status != 404 {
 		t.Errorf("no index.html = %d, want 404", status)
 	}

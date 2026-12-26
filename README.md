@@ -5,12 +5,16 @@ The dailydriver service.
 ## Run it
 
 ```sh
-go run ./cmd/server
-curl localhost:8080/healthz
+docker compose up
+docker compose run --rm populate --provider fixture
 ```
 
+`docker compose up` starts Postgres and the app on http://localhost:8080. The
+second command loads the fixture catalog and its photos. To reset everything
+(database and photos), run `docker compose down -v`.
+
 The service listens on `PORT` (default `8080`) and stops gracefully on
-SIGTERM.
+SIGTERM. It needs `DATABASE_URL`, and reads `PHOTO_DIR` and `WEB_DIR`.
 
 ## Develop
 
@@ -21,8 +25,9 @@ gofmt -l .
 go test ./...
 ```
 
-GitHub Actions runs the same checks, lints the Helm chart and builds the
-container image on every pull request (`.github/workflows/ci.yml`).
+GitHub Actions runs the same checks, lints the Helm chart, builds the
+container image and runs the Playwright test in `e2e/` against the Compose
+stack on every pull request (`.github/workflows/ci.yml`).
 
 ## Layout
 
@@ -34,9 +39,12 @@ container image on every pull request (`.github/workflows/ci.yml`).
 
 ## Endpoints
 
-- `GET /`: the service's name and version, as JSON.
+- `GET /api/today`, `POST /api/today/learned`, `GET /api/garage`: the API.
+- `GET /photos/{key}`: a car photo.
 - `GET /healthz`: liveness.
-- `GET /readyz`: readiness.
+- `GET /readyz`: readiness (200 once migrations are applied and Postgres
+  answers).
+- Any other `GET`: the built front end, with `index.html` as the fallback.
 
 ## Observability
 

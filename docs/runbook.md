@@ -7,12 +7,19 @@ it may be paged at 3 a.m. and new to the service.
 
 - **What it does:** The dailydriver service.
 - **Owners:** @dylanleatham
-- **Dependencies:** none yet. List each upstream service and data store, and
-  what happens to dailydriver when it is down.
+- **Dependencies:**
+  - Postgres (`DATABASE_URL`): the catalog and learning history. While it is
+    down, `/healthz` stays 200, `/readyz` answers 503, and `/api/*` answers
+    500.
+  - The photo volume (`PHOTO_DIR`, `/data/photos`): car photos. While it is
+    missing or empty, `/photos/{key}` answers 404 and the rest keeps working.
 
 ## Health and telemetry
 
-- Liveness: `GET /healthz`. Readiness: `GET /readyz`.
+- Liveness: `GET /healthz`, always 200 while the process runs.
+- Readiness: `GET /readyz`, 200 only after migrations are applied and Postgres
+  answers a ping; otherwise 503. The server listens before the database is
+  reachable and retries migrations every 2 s, so it recovers on its own.
 - Traces: OpenTelemetry, exported over OTLP/HTTP to the endpoint in the Helm
   value `otel.endpoint`. Service name: `dailydriver`.
 - Dashboards: link them here.
