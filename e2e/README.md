@@ -11,6 +11,10 @@ docker compose up -d --wait
 docker compose run --rm populate --provider fixture
 ```
 
+The stack must be fresh: with an empty garage Today shows a waiting car, and
+once every car is learned there is no "Got it" button to click. Wait for
+`docker compose up --wait` to report healthy before populating.
+
 Then:
 
 ```sh

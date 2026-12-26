@@ -5,17 +5,35 @@ test(
   { tag: "@learn-todays-car" },
   async ({ page }) => {
     await page.goto("/");
-    const name = (await page.locator("h1").innerText()).trim();
-    await expect(page.locator("img")).toHaveAttribute("src", /^\/photos\//);
+    const heading = page.getByRole("heading", { level: 1 });
+    await expect(heading).toBeVisible();
+    const name = (await heading.innerText()).trim();
+    expect(name).not.toBe("");
+    await expect(page.getByRole("img", { name })).toHaveAttribute(
+      "src",
+      /^\/photos\//,
+    );
 
-    await page.getByRole("button", { name: "Got it" }).click();
-    await expect(page.getByRole("button", { name: "Got it" })).toHaveCount(0);
-    const link = page.getByRole("link", { name: "Open garage" });
-    await expect(link).toBeVisible();
+    const gotIt = page.getByRole("button", { name: "Got it" });
+    await expect(gotIt).toBeEnabled();
+    await gotIt.click();
 
-    await link.click();
-    await expect(
-      page.locator("li[data-testid=car-tile] h2", { hasText: name }),
-    ).toBeVisible();
+    // The page now shows the car as learned.
+    await expect(page.getByText("Learned", { exact: true })).toBeVisible();
+    await expect(gotIt).toHaveCount(0);
+
+    await page.getByRole("link", { name: "Open garage" }).click();
+    await expect(page).toHaveURL(/\/garage$/);
+    await expect(page.getByRole("heading", { name: "Garage" })).toBeVisible();
+
+    const tile = page
+      .getByRole("list", { name: "Learned cars" })
+      .getByRole("listitem")
+      .filter({ has: page.getByRole("heading", { name, level: 2 }) });
+    await expect(tile).toBeVisible();
+    await expect(tile.getByRole("img", { name })).toHaveAttribute(
+      "src",
+      /^\/photos\//,
+    );
   },
 );
