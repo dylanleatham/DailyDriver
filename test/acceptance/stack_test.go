@@ -71,7 +71,7 @@ func getBody(url string) (int, http.Header, []byte, error) {
 	if err != nil {
 		return 0, nil, nil, err
 	}
-	defer resp.Body.Close()
+	defer func() { _ = resp.Body.Close() }()
 	b, err := io.ReadAll(resp.Body)
 	return resp.StatusCode, resp.Header, b, err
 }
@@ -186,7 +186,7 @@ func TestDockerfileBuildsSingleImageWithGoServiceAndFrontEnd(t *testing.T) {
 	if err != nil {
 		t.Fatalf("docker create: %v\n%s", err, out)
 	}
-	defer exec.Command("docker", "rm", "-f", "dd-acceptance-export").Run()
+	defer func() { _ = exec.Command("docker", "rm", "-f", "dd-acceptance-export").Run() }()
 	cmd := exec.Command("docker", "export", "dd-acceptance-export")
 	pipe, _ := cmd.StdoutPipe()
 	if err := cmd.Start(); err != nil {
@@ -202,7 +202,7 @@ func TestDockerfileBuildsSingleImageWithGoServiceAndFrontEnd(t *testing.T) {
 			t.Errorf("final image contains %q", h.Name)
 		}
 	}
-	io.Copy(io.Discard, pipe)
+	_, _ = io.Copy(io.Discard, pipe)
 	_ = cmd.Wait()
 
 	// Start the image (database unreachable) and check /healthz and /.
@@ -212,7 +212,7 @@ func TestDockerfileBuildsSingleImageWithGoServiceAndFrontEnd(t *testing.T) {
 		t.Fatalf("docker run: %v\n%s", err, cid)
 	}
 	cid = strings.TrimSpace(cid)
-	defer exec.Command("docker", "rm", "-f", cid).Run()
+	defer func() { _ = exec.Command("docker", "rm", "-f", cid).Run() }()
 	portOut, err := run(t, root, time.Minute, "docker", "port", cid, "8080/tcp")
 	if err != nil {
 		t.Fatalf("docker port: %v\n%s", err, portOut)

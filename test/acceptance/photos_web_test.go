@@ -50,14 +50,14 @@ func (f *fakeStore) Garage(ctx context.Context) ([]catalog.LearnedCar, error) {
 	return []catalog.LearnedCar{{Car: f.car}}, nil
 }
 
-type env struct {
+type webEnv struct {
 	h        http.Handler
 	photoDir string
 	photo    []byte
 	key      string
 }
 
-func setup(t *testing.T) env {
+func setup(t *testing.T) webEnv {
 	t.Helper()
 	base := t.TempDir()
 	photoDir := filepath.Join(base, "photos")
@@ -72,8 +72,8 @@ func setup(t *testing.T) env {
 		}
 	}
 	photo := append([]byte("\x89PNG\r\n\x1a\n"), bytes.Repeat([]byte{0, 1, 2, 250, 255}, 50)...)
-	key := "fixture-coupe-a-0123456789ab.png"
-	if err := os.WriteFile(filepath.Join(photoDir, key), photo, 0o644); err != nil {
+	photoName := "fixture-coupe-a-0123456789ab.png"
+	if err := os.WriteFile(filepath.Join(photoDir, photoName), photo, 0o644); err != nil {
 		t.Fatal(err)
 	}
 	if err := os.MkdirAll(filepath.Join(webDir, "assets"), 0o755); err != nil {
@@ -85,12 +85,12 @@ func setup(t *testing.T) env {
 	if err := os.WriteFile(filepath.Join(webDir, "assets", "app.js"), []byte("console.log('app');"), 0o644); err != nil {
 		t.Fatal(err)
 	}
-	st := &fakeStore{car: catalog.Car{ID: 7, Name: "Fixture Coupe A", Brand: "Fixture", YearIntroduced: 2020, PhotoKey: key}}
+	st := &fakeStore{car: catalog.Car{ID: 7, Name: "Fixture Coupe A", Brand: "Fixture", YearIntroduced: 2020, PhotoKey: photoName}}
 	h := server.New(server.Config{
 		Service: "dailydriver", Version: "test",
 		Store: st, Photos: photos.NewDirStore(photoDir), WebDir: webDir,
 	})
-	return env{h, photoDir, photo, key}
+	return webEnv{h, photoDir, photo, photoName}
 }
 
 func do(h http.Handler, method, target string, body []byte) *httptest.ResponseRecorder {

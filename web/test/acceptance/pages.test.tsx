@@ -1,6 +1,5 @@
 // @vitest-environment jsdom
-import { existsSync, readFileSync } from "node:fs";
-import { resolve } from "node:path";
+import packageJson from "../../package.json?raw";
 
 import { cleanup, render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
@@ -30,7 +29,9 @@ afterEach(() => {
 });
 
 test("today_shows_waiting_car", async () => {
-  const fetchMock = vi.fn(async () => json(200, { state: "waiting", car: carX }));
+  const fetchMock = vi.fn(async () =>
+    json(200, { state: "waiting", car: carX }),
+  );
   vi.stubGlobal("fetch", fetchMock);
   render(<TodayPage />);
   expect(
@@ -80,11 +81,32 @@ test("today_learned_state_has_no_button", async () => {
 
 test("garage_shows_tiles", async () => {
   const cars = [
-    { ...carX, id: 1, name: "Fixture Coupe A", photo_url: "/photos/a-111111111111.png", learned_at: "2026-12-24T19:07:20.661Z" },
-    { ...carX, id: 2, name: "Fixture Sedan B", photo_url: "/photos/b-222222222222.png", learned_at: "2026-12-23T19:07:20.661Z" },
-    { ...carX, id: 3, name: "Fixture Wagon C", photo_url: "/photos/c-333333333333.png", learned_at: "2026-12-22T19:07:20.661Z" },
+    {
+      ...carX,
+      id: 1,
+      name: "Fixture Coupe A",
+      photo_url: "/photos/a-111111111111.png",
+      learned_at: "2026-12-24T19:07:20.661Z",
+    },
+    {
+      ...carX,
+      id: 2,
+      name: "Fixture Sedan B",
+      photo_url: "/photos/b-222222222222.png",
+      learned_at: "2026-12-23T19:07:20.661Z",
+    },
+    {
+      ...carX,
+      id: 3,
+      name: "Fixture Wagon C",
+      photo_url: "/photos/c-333333333333.png",
+      learned_at: "2026-12-22T19:07:20.661Z",
+    },
   ];
-  vi.stubGlobal("fetch", vi.fn(async () => json(200, { cars })));
+  vi.stubGlobal(
+    "fetch",
+    vi.fn(async () => json(200, { cars })),
+  );
   render(<GaragePage />);
   const list = await screen.findByRole("list", { name: "Learned cars" });
   await waitFor(() => {
@@ -93,13 +115,20 @@ test("garage_shows_tiles", async () => {
   const items = Array.from(list.querySelectorAll("li"));
   items.forEach((li, i) => {
     expect(li.textContent).toContain(cars[i]?.name);
-    expect(li.querySelector("img")?.getAttribute("src")).toBe(cars[i]?.photo_url);
+    expect(li.querySelector("img")?.getAttribute("src")).toBe(
+      cars[i]?.photo_url,
+    );
   });
-  expect(screen.getByRole("heading", { level: 1, name: "Garage" })).toBeTruthy();
+  expect(
+    screen.getByRole("heading", { level: 1, name: "Garage" }),
+  ).toBeTruthy();
 });
 
 test("garage_empty", async () => {
-  vi.stubGlobal("fetch", vi.fn(async () => json(200, { cars: [] })));
+  vi.stubGlobal(
+    "fetch",
+    vi.fn(async () => json(200, { cars: [] })),
+  );
   render(<GaragePage />);
   expect(await screen.findByText("No cars learned yet.")).toBeTruthy();
   expect(screen.queryAllByRole("listitem").length).toBe(0);
@@ -111,10 +140,10 @@ test("unit_pages_exist", () => {
 });
 
 test("vite_react_typescript", () => {
-  const root = resolve(import.meta.dirname, "../..");
-  expect(existsSync(resolve(root, "src/TodayPage.tsx"))).toBe(true);
-  expect(existsSync(resolve(root, "src/GaragePage.tsx"))).toBe(true);
-  const pkg = JSON.parse(readFileSync(resolve(root, "package.json"), "utf8"));
+  const sources = Object.keys(import.meta.glob("../../src/*.tsx"));
+  expect(sources.includes("../../src/TodayPage.tsx")).toBe(true);
+  expect(sources.includes("../../src/GaragePage.tsx")).toBe(true);
+  const pkg = JSON.parse(packageJson);
   const deps = { ...pkg.dependencies, ...pkg.devDependencies };
   expect(deps.react).toBeTruthy();
   expect(deps.vite).toBeTruthy();

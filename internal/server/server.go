@@ -33,7 +33,7 @@ func New(cfg Config) http.Handler {
 	mountAPI(mux, cfg)
 	mountPhotos(mux, cfg)
 	mountWeb(mux, cfg)
-	return otelhttp.NewHandler(mux, cfg.Service)
+	return otelhttp.NewHandler(rejectTraversal(mux), cfg.Service)
 }
 
 // ok answers the liveness probe.
