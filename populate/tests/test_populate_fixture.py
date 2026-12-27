@@ -1,11 +1,13 @@
-"""Acceptance tests for the populate CLI with the FixtureProvider (AC-2, AC-3, AC-19)."""
+"""Acceptance tests for the populate CLI with the FixtureProvider.
+
+Covers AC-2, AC-3 and AC-19.
+"""
 
 import os
 import secrets
 import socket
 import sys
 from pathlib import Path
-from typing import Any
 
 import pytest
 
@@ -13,8 +15,9 @@ REPO = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(REPO / "populate"))
 
 from dailydriver_populate import cli  # noqa: E402
+from dailydriver_populate.catalog import Outcome  # noqa: E402
 from dailydriver_populate.photos import DirPhotoWriter  # noqa: E402
-from dailydriver_populate.providers import get_provider  # noqa: E402
+from dailydriver_populate.providers import CarRecord, get_provider  # noqa: E402
 
 MIGRATIONS = REPO / "internal" / "db" / "migrations"
 
@@ -23,9 +26,9 @@ class MemoryCatalog:
     """An in-memory Catalog: it records every upsert and opens no connection."""
 
     def __init__(self) -> None:
-        self.rows: dict[str, tuple[Any, str]] = {}
+        self.rows: dict[str, tuple[CarRecord, str]] = {}
 
-    def upsert(self, record: Any, photo_key: str) -> str:
+    def upsert(self, record: CarRecord, photo_key: str) -> Outcome:
         if record.slug not in self.rows:
             self.rows[record.slug] = (record, photo_key)
             return "new"
