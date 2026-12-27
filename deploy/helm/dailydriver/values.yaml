@@ -29,3 +29,45 @@ resources:
     memory: 64Mi
   limits:
     memory: 256Mi
+
+# Test-only Postgres 17 with a PVC. These credentials are for kind and CI;
+# override them anywhere else.
+postgres:
+  image: postgres:17
+  user: postgres
+  password: test
+  database: postgres
+  storage: 1Gi
+  storageClassName: ""
+  resources:
+    requests:
+      cpu: 50m
+      memory: 128Mi
+    limits:
+      memory: 512Mi
+
+# The PVC for photos, mounted at /data/photos.
+photos:
+  storage: 1Gi
+  # Empty uses the cluster's default storage class.
+  storageClassName: ""
+
+# The user, group and volume group the app and populate pods run as.
+runAsUser: 65532
+
+# The hook Job that fills the catalog with fixture cars after install and upgrade.
+populate:
+  enabled: true
+  image:
+    # The image the CI/compose build names for ./populate, loaded into kind.
+    repository: dailydriver-populate
+    # Empty uses the chart's appVersion.
+    tag: ""
+    pullPolicy: IfNotPresent
+  backoffLimit: 6
+  resources:
+    requests:
+      cpu: 50m
+      memory: 64Mi
+    limits:
+      memory: 256Mi
