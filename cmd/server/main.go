@@ -18,7 +18,9 @@ import (
 	"syscall"
 	"time"
 
+	"github.com/dylanleatham/DailyDriver/internal/catalog"
 	"github.com/dylanleatham/DailyDriver/internal/db"
+	"github.com/dylanleatham/DailyDriver/internal/photos"
 	"github.com/dylanleatham/DailyDriver/internal/server"
 	"github.com/dylanleatham/DailyDriver/internal/telemetry"
 	"github.com/jackc/pgx/v5/pgxpool"
@@ -121,12 +123,19 @@ func run(ctx context.Context, addr string) error {
 	defer cancel()
 	go migrateUntilDone(mctx, pool, &migrated, migrateRetry)
 
-	return serve(ctx, ln, server.Config{
+	return serve(ctx, ln, appConfig(pool, &migrated))
+}
+
+// appConfig wires the catalog store, the photo store and the web directory.
+func appConfig(pool *pgxpool.Pool, migrated *atomic.Bool) server.Config {
+	return server.Config{
 		Service: service,
 		Version: version,
 		WebDir:  cmp.Or(os.Getenv("WEB_DIR"), "/web"),
-		Ready:   readiness(pool, &migrated),
-	})
+		Store:   catalog.NewPostgres(pool),
+		Photos:  photos.NewDirStore(cmp.Or(os.Getenv("PHOTO_DIR"), "/data/photos")),
+		Ready:   readiness(pool, migrated),
+	}
 }
 
 // readiness is ready once the migrations are applied and the database answers.

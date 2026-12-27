@@ -20,6 +20,21 @@ import (
 // unreachableDB is a URL nothing listens on; opening a pool on it is lazy.
 const unreachableDB = "postgres://u:p@127.0.0.1:1/x?sslmode=disable&connect_timeout=1"
 
+func TestAppConfigWiresStores(t *testing.T) {
+	t.Setenv("PHOTO_DIR", t.TempDir())
+	var migrated atomic.Bool
+	cfg := appConfig(nil, &migrated)
+	if cfg.Store == nil {
+		t.Error("Store is not wired")
+	}
+	if cfg.Photos == nil {
+		t.Error("Photos is not wired")
+	}
+	if cfg.Ready == nil || cfg.WebDir == "" {
+		t.Error("Ready or WebDir is not wired")
+	}
+}
+
 func TestServeUntilCancelled(t *testing.T) {
 	t.Setenv("OTEL_EXPORTER_OTLP_ENDPOINT", "")
 	ctx, cancel := context.WithCancel(context.Background())
