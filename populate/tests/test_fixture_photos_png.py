@@ -10,6 +10,8 @@ from typing import Any
 from dailydriver_populate.providers.fixture import FixtureProvider
 
 _SIG = b"\x89PNG\r\n\x1a\n"
+PNG_SIG = _SIG
+CHANNELS = {0: 1, 2: 3, 3: 1, 4: 2, 6: 4}
 
 
 def _chunks(data: bytes) -> list[tuple[bytes, bytes]]:
@@ -72,3 +74,81 @@ def test_fixture_photos_are_valid_png() -> None:
             line = raw[row * 49 : (row + 1) * 49]
             assert line[0] == 0
             assert line[1:] == bytes(want) * 16
+
+
+def fixture_png_chunks(data: bytes) -> list[tuple[bytes, bytes]]:
+    assert data[:8] == PNG_SIG
+    pos = 8
+    chunks = []
+    while pos < len(data):
+        length = struct.unpack(">I", data[pos : pos + 4])[0]
+        ctype = data[pos + 4 : pos + 8]
+        body = data[pos + 8 : pos + 8 + length]
+        crc_bytes = data[pos + 8 + length : pos + 12 + length]
+        assert len(crc_bytes) == 4
+        crc = struct.unpack(">I", crc_bytes)[0]
+        assert crc == zlib.crc32(ctype + body) & 0xFFFFFFFF, ctype
+        chunks.append((ctype, body))
+        pos += 12 + length
+    assert pos == len(data)
+    return chunks
+
+
+def fixture_png_pixels(data: bytes) -> tuple[int, int, list[bytes]]:
+    chunks = fixture_png_chunks(data)
+    ihdr = chunks[0][1]
+    w, h, depth, ctype, _comp, _flt, interlace = struct.unpack(">IIBBBBB", ihdr)
+    assert depth == 8 and interlace == 0 and ctype in CHANNELS
+    bpp = CHANNELS[ctype]
+    raw = zlib.decompress(b"".join(b for t, b in chunks if t == b"IDAT"))
+    stride = w * bpp
+    assert len(raw) == h * (stride + 1)
+    rows: list[bytearray] = []
+    prev = bytearray(stride)
+    for y in range(h):
+        off = y * (stride + 1)
+        f = raw[off]
+        cur = bytearray(raw[off + 1 : off + 1 + stride])
+        for i in range(stride):
+            a = cur[i - bpp] if i >= bpp else 0
+            b = prev[i]
+            c = prev[i - bpp] if i >= bpp else 0
+            if f == 1:
+                cur[i] = (cur[i] + a) & 255
+            elif f == 2:
+                cur[i] = (cur[i] + b) & 255
+            elif f == 3:
+                cur[i] = (cur[i] + (a + b) // 2) & 255
+            elif f == 4:
+                p = a + b - c
+                pa, pb, pc = abs(p - a), abs(p - b), abs(p - c)
+                pr = a if pa <= pb and pa <= pc else (b if pb <= pc else c)
+                cur[i] = (cur[i] + pr) & 255
+            else:
+                assert f == 0
+        rows.append(cur)
+        prev = cur
+    pixels = []
+    for row in rows:
+        for x in range(w):
+            pixels.append(bytes(row[x * bpp : (x + 1) * bpp]))
+    return w, h, pixels
+
+
+def test_fixture_photos_are_valid_png_chunks() -> None:
+    cars = list(FixtureProvider().cars())
+    assert len(cars) >= 3
+    for car in cars:
+        assert car.photo.ext == "png"
+        chunks = fixture_png_chunks(car.photo.data)
+        assert [t for t, _ in chunks] == [b"IHDR", b"IDAT", b"IEND"]
+        assert len(chunks[0][1]) == 13
+        assert chunks[2][1] == b""
+
+
+def test_fixture_photos_are_16x16_solid_color() -> None:
+    for car in FixtureProvider().cars():
+        w, h, pixels = fixture_png_pixels(car.photo.data)
+        assert (w, h) == (16, 16)
+        assert len(pixels) == 256
+        assert len(set(pixels)) == 1, car.slug
