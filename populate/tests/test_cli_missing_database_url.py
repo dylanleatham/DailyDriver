@@ -1,3 +1,10 @@
+"""The CLI's error when no database URL is given."""
+
+import os
+import subprocess
+import sys
+from pathlib import Path
+
 import pytest
 
 from dailydriver_populate import cli
@@ -77,3 +84,57 @@ def test_flag_url_is_accepted(
     code = _run(monkeypatch, tmp_path, ["--database-url", BAD_URL], None)
     assert MSG not in capsys.readouterr().err
     assert code != 2
+
+
+MESSAGE = "dailydriver_populate: error: --database-url or DATABASE_URL is required"
+PKG_ROOT = Path(__file__).resolve().parent.parent
+
+
+def _last_line(text: str) -> str:
+    lines = [line for line in text.splitlines() if line.strip()]
+    return lines[-1]
+
+
+def test_inprocess_missing_url_message(
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+    tmp_path: Path,
+) -> None:
+    monkeypatch.delenv("DATABASE_URL", raising=False)
+    monkeypatch.delenv("PHOTO_DIR", raising=False)
+    with pytest.raises(SystemExit) as exc:
+        cli.main(["--provider", "fixture", "--photo-dir", str(tmp_path)])
+    assert exc.value.code == 2
+    err = capsys.readouterr().err
+    assert _last_line(err) == MESSAGE
+    assert err.rstrip("\n").endswith("required")
+    assert err.endswith("required\n")
+    assert err.splitlines()[-1] == MESSAGE
+
+
+def test_subprocess_missing_url_message(tmp_path: Path) -> None:
+    env = {
+        k: v for k, v in os.environ.items() if k not in ("DATABASE_URL", "PHOTO_DIR")
+    }
+    env["PYTHONPATH"] = str(PKG_ROOT)
+    proc = subprocess.run(
+        [
+            sys.executable,
+            "-m",
+            "dailydriver_populate",
+            "--provider",
+            "fixture",
+            "--photo-dir",
+            str(tmp_path),
+        ],
+        cwd=tmp_path,
+        env=env,
+        capture_output=True,
+        text=True,
+        timeout=60,
+        check=False,
+    )
+    assert proc.returncode == 2
+    assert proc.stdout == ""
+    assert _last_line(proc.stderr) == MESSAGE
+    assert proc.stderr.endswith("required\n")
