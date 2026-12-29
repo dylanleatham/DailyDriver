@@ -46,7 +46,7 @@ spec:
             {{- toYaml .Values.populate.resources | nindent 12 }}
       containers:
         - name: populate
-          image: "{{ .Values.populate.image.repository }}:{{ .Values.populate.image.tag | default .Chart.AppVersion }}"
+          image: "{{ .Values.populate.image.repository }}:{{ .Values.populate.image.tag | default .Values.image.tag | default .Chart.AppVersion }}"
           imagePullPolicy: {{ .Values.populate.image.pullPolicy }}
           args: ["--provider", "fixture", "--photo-dir", "/data/photos"]
           env:
