@@ -17,8 +17,8 @@ func webStaticMimeGet(t *testing.T, h http.Handler, path string) (*http.Response
 	rec := httptest.NewRecorder()
 	h.ServeHTTP(rec, httptest.NewRequest(http.MethodGet, path, nil))
 	res := rec.Result()
-	defer res.Body.Close()
 	b, err := io.ReadAll(res.Body)
+	_ = res.Body.Close()
 	if err != nil {
 		t.Fatal(err)
 	}

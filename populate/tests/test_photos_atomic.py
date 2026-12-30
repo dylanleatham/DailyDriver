@@ -18,7 +18,9 @@ def _record_replaces(monkeypatch: pytest.MonkeyPatch) -> list[tuple[Path, Path, 
     return calls
 
 
-def test_temp_file_in_photo_dir(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+def test_temp_file_in_photo_dir(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
     calls = _record_replaces(monkeypatch)
     DirPhotoWriter(tmp_path).put("abc-123.png", b"data")
     assert len(calls) == 1
@@ -54,7 +56,9 @@ def test_overwrite_leaves_one_file(tmp_path: Path) -> None:
     assert (tmp_path / "k.png").read_bytes() == b"two"
 
 
-def test_each_write_uses_dir_temp(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+def test_each_write_uses_dir_temp(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
     calls = _record_replaces(monkeypatch)
     writer = DirPhotoWriter(tmp_path)
     writer.put("a.png", b"1")
@@ -66,7 +70,9 @@ def test_each_write_uses_dir_temp(tmp_path: Path, monkeypatch: pytest.MonkeyPatc
         assert dst.name == key
 
 
-def test_failed_replace_cleans_up(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+def test_failed_replace_cleans_up(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
     def boom(src: str | os.PathLike[str], dst: str | os.PathLike[str]) -> None:
         raise OSError("boom")
 

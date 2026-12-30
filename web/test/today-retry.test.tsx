@@ -44,9 +44,7 @@ test("retryclearsalert", async () => {
         release = resolve;
       });
     }
-    return Promise.resolve(
-      retryJson(200, { state: "waiting", car: retryCar }),
-    );
+    return Promise.resolve(retryJson(200, { state: "waiting", car: retryCar }));
   });
   vi.stubGlobal("fetch", fetchMock);
 

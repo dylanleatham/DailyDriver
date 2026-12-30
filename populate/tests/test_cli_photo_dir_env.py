@@ -11,7 +11,7 @@ class FakeCatalog:
     def __init__(self, conninfo: str) -> None:
         self.conninfo = conninfo
 
-    def __enter__(self) -> "FakeCatalog":
+    def __enter__(self) -> FakeCatalog:
         return self
 
     def __exit__(self, *exc: Any) -> None:
@@ -42,18 +42,14 @@ def test_photo_dir_required_without_env(
     assert "photo-dir" in capsys.readouterr().err
 
 
-def test_env_photo_dir_used(
-    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
-) -> None:
+def test_env_photo_dir_used(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
     target = tmp_path / "envphotos"
     monkeypatch.setenv("PHOTO_DIR", str(target))
     assert pd_cli.main(["--provider", "fixture"]) == 0
     assert len(_files(target)) >= 3
 
 
-def test_flag_overrides_env(
-    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
-) -> None:
+def test_flag_overrides_env(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
     env_dir = tmp_path / "envphotos"
     flag_dir = tmp_path / "flagphotos"
     monkeypatch.setenv("PHOTO_DIR", str(env_dir))

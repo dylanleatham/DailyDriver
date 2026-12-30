@@ -20,7 +20,7 @@ test("onegetonopen", async () => {
       photo_url: "/photos/mx5.jpg",
     },
   };
-  const fetchMock = vi.fn((..._args: unknown[]) =>
+  const fetchMock = vi.fn<(...args: unknown[]) => Promise<Response>>(() =>
     Promise.resolve(
       new Response(JSON.stringify(body), {
         status: 200,

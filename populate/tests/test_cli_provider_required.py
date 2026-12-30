@@ -35,8 +35,6 @@ def test_stderr_says_provider_required(
     assert "populate:" not in out
 
 
-def test_populates_nothing(
-    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
-) -> None:
+def test_populates_nothing(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
     _, photos = _run(monkeypatch, tmp_path)
     assert not photos.exists() or not any(photos.iterdir())

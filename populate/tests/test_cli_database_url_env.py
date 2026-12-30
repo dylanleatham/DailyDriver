@@ -17,7 +17,7 @@ class CliEnvFakeCatalog:
     def __init__(self, conninfo: str, *args: Any, **kwargs: Any) -> None:
         CliEnvFakeCatalog.conninfos.append(conninfo)
 
-    def __enter__(self) -> "CliEnvFakeCatalog":
+    def __enter__(self) -> CliEnvFakeCatalog:
         return self
 
     def __exit__(self, *exc: object) -> None:

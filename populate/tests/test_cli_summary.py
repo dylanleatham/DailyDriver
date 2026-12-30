@@ -16,7 +16,7 @@ class _SummaryFakeCatalog:
     def __init__(self, conninfo: str) -> None:
         self.conninfo = conninfo
 
-    def __enter__(self) -> "_SummaryFakeCatalog":
+    def __enter__(self) -> _SummaryFakeCatalog:
         return self
 
     def __exit__(
@@ -43,9 +43,7 @@ class _SummaryFakeCatalog:
         return "unchanged"
 
 
-def _summary_run(
-    capsys: pytest.CaptureFixture[str], tmp_path: Path
-) -> tuple[int, str]:
+def _summary_run(capsys: pytest.CaptureFixture[str], tmp_path: Path) -> tuple[int, str]:
     code = cli.main(
         [
             "--provider",

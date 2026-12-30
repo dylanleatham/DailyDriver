@@ -34,15 +34,25 @@ def _color_value(v: Any) -> tuple[int, int, int] | None:
         if m:
             h = m.group(1)
             return (int(h[0:2], 16), int(h[2:4], 16), int(h[4:6], 16))
-    if isinstance(v, (list, tuple)) and len(v) == 3 and all(isinstance(x, int) for x in v):
+    if (
+        isinstance(v, (list, tuple))
+        and len(v) == 3
+        and all(isinstance(x, int) for x in v)
+    ):
         return (v[0], v[1], v[2])
     return None
 
 
 def _fixture_colors() -> dict[str, tuple[int, int, int]]:
-    text = (resources.files("dailydriver_populate") / "fixtures" / "cars.json").read_text()
+    text = (
+        resources.files("dailydriver_populate") / "fixtures" / "cars.json"
+    ).read_text()
     doc = json.loads(text)
-    items = doc if isinstance(doc, list) else next(v for v in doc.values() if isinstance(v, list))
+    items = (
+        doc
+        if isinstance(doc, list)
+        else next(v for v in doc.values() if isinstance(v, list))
+    )
     colors: dict[str, tuple[int, int, int]] = {}
     for item in items:
         for key, val in item.items():

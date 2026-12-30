@@ -25,13 +25,14 @@ function garagefetchCall(input: unknown, init?: RequestInit) {
 }
 
 function garagefetchStub(cars: unknown[]) {
-  const fn = vi.fn((_input: unknown, _init?: RequestInit) =>
-    Promise.resolve(
-      new Response(JSON.stringify({ cars }), {
-        status: 200,
-        headers: { "Content-Type": "application/json" },
-      }),
-    ),
+  const fn = vi.fn<(input: unknown, init?: RequestInit) => Promise<Response>>(
+    () =>
+      Promise.resolve(
+        new Response(JSON.stringify({ cars }), {
+          status: 200,
+          headers: { "Content-Type": "application/json" },
+        }),
+      ),
   );
   vi.stubGlobal("fetch", fn);
   return fn;

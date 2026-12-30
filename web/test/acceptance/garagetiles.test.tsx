@@ -4,7 +4,8 @@ import { afterEach, expect, test, vi } from "vitest";
 
 import { GaragePage } from "../../src/GaragePage";
 
-const garageTiles = () => document.querySelectorAll("li[data-testid='car-tile']");
+const garageTiles = () =>
+  document.querySelectorAll("li[data-testid='car-tile']");
 const garageEmptyText = "No cars learned yet.";
 
 function garageCar(id: number, name: string) {
@@ -33,7 +34,9 @@ test("twotiles", async () => {
   garageStub(() =>
     Promise.resolve(
       new Response(
-        JSON.stringify({ cars: [garageCar(1, "Alpha GT"), garageCar(2, "Beta RS")] }),
+        JSON.stringify({
+          cars: [garageCar(1, "Alpha GT"), garageCar(2, "Beta RS")],
+        }),
         { status: 200, headers: { "Content-Type": "application/json" } },
       ),
     ),

@@ -6,9 +6,9 @@ from dailydriver_populate.providers.fixture import FixtureProvider
 
 
 def _file_cars() -> list[dict[str, Any]]:
-    raw = (resources.files("dailydriver_populate") / "fixtures" / "cars.json").read_text(
-        encoding="utf-8"
-    )
+    raw = (
+        resources.files("dailydriver_populate") / "fixtures" / "cars.json"
+    ).read_text(encoding="utf-8")
     data = json.loads(raw)
     if isinstance(data, dict):
         data = data.get("cars", next(v for v in data.values() if isinstance(v, list)))
@@ -17,7 +17,9 @@ def _file_cars() -> list[dict[str, Any]]:
 
 
 def _year(c: dict[str, Any]) -> int:
-    return int(c.get("year_introduced", c.get("year")))
+    value = c.get("year_introduced", c.get("year"))
+    assert value is not None
+    return int(value)
 
 
 def test_provider_matches_file_exactly() -> None:

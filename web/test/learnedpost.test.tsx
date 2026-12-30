@@ -26,7 +26,10 @@ afterEach(() => {
   vi.unstubAllGlobals();
 });
 
-function learnedHeader(init: RequestInit | undefined, name: string): string | null {
+function learnedHeader(
+  init: RequestInit | undefined,
+  name: string,
+): string | null {
   return new Headers(init?.headers).get(name);
 }
 
@@ -37,7 +40,10 @@ test("learnedapi", async () => {
   vi.stubGlobal("fetch", fetchMock);
   await markLearned(42);
   expect(fetchMock).toHaveBeenCalledTimes(1);
-  const [url, init] = fetchMock.mock.calls[0] as unknown as [unknown, RequestInit];
+  const [url, init] = fetchMock.mock.calls[0] as unknown as [
+    unknown,
+    RequestInit,
+  ];
   expect(String(url)).toBe("/api/today/learned");
   expect(init.method).toBe("POST");
   expect(learnedHeader(init, "Content-Type")).toBe("application/json");
@@ -48,7 +54,9 @@ test("learnedclick", async () => {
   const fetchMock = vi.fn((input: unknown, init?: RequestInit) => {
     const url = String(input);
     if (url === "/api/today/learned" && init?.method === "POST") {
-      return Promise.resolve(learnedJson({ state: "learned", car: learnedCar }));
+      return Promise.resolve(
+        learnedJson({ state: "learned", car: learnedCar }),
+      );
     }
     return Promise.resolve(learnedJson({ state: "waiting", car: learnedCar }));
   });
