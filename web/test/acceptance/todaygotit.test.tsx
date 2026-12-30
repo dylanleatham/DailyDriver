@@ -68,7 +68,7 @@ test("gotitdisabled", async () => {
   expect(posts).toBe(1);
 
   release(todayGotItJson({ state: "learned", car: todayGotItCar }));
-  await screen.findByText("Learned");
+  await screen.findByText("Parked in your garage.");
   expect(posts).toBe(1);
   expect(screen.queryByRole("button", { name: "Got it" })).toBeNull();
 });

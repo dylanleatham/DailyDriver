@@ -53,7 +53,7 @@ test("retryclearsalert", async () => {
 
   await user.click(await screen.findByRole("button", { name: "Got it" }));
   const alert = await screen.findByRole("alert");
-  expect(alert.textContent).toContain("first attempt exploded");
+  expect(alert.textContent).toBe("Couldn't park this car. Try Got it again.");
 
   // Retry: the second request is still pending, the old alert must be gone.
   await user.click(await screen.findByRole("button", { name: "Got it" }));
@@ -62,7 +62,7 @@ test("retryclearsalert", async () => {
 
   release(retryJson(200, { state: "learned", car: retryCar }));
 
-  await screen.findByText("Learned");
+  await screen.findByText("Parked in your garage.");
   expect(screen.queryByRole("alert")).toBeNull();
   expect(screen.queryByRole("button", { name: "Got it" })).toBeNull();
   expect(screen.getByRole("link", { name: "Open garage" })).toBeTruthy();

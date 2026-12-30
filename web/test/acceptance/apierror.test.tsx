@@ -61,7 +61,9 @@ test("emptybodyonlearn", async () => {
   render(createElement(TodayPage));
   const button = await screen.findByRole("button", { name: "Got it" });
   await userEvent.click(button);
-  expect(await apierrorAlertText()).toBe("Request failed (500)");
+  expect(await apierrorAlertText()).toBe(
+    "Couldn't park this car. Try Got it again.",
+  );
 });
 
 test("messagewins", async () => {

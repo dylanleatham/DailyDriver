@@ -63,7 +63,7 @@ test("learnedclick", async () => {
   vi.stubGlobal("fetch", fetchMock);
   render(<TodayPage />);
   await userEvent.click(await screen.findByRole("button", { name: "Got it" }));
-  await screen.findByText("Learned");
+  await screen.findByText("Parked in your garage.");
   const posts = fetchMock.mock.calls.filter(
     ([, init]) => init?.method === "POST",
   );
