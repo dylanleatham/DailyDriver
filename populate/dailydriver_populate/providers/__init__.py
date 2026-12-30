@@ -43,4 +43,8 @@ def get_provider(name: str) -> Provider:
         from dailydriver_populate.providers.fixture import FixtureProvider
 
         return FixtureProvider()
+    if name == "claude-code":
+        from dailydriver_populate.providers.claude_code import ClaudeCodeProvider
+
+        return ClaudeCodeProvider()
     raise ValueError(f"unknown provider: {name}")
