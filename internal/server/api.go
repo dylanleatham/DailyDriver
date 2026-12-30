@@ -25,11 +25,14 @@ type carJSON struct {
 type garageCarJSON struct {
 	carJSON
 	LearnedAt string `json:"learned_at"`
+	IsExtra   bool   `json:"is_extra"`
 }
 
 type todayJSON struct {
 	State catalog.State `json:"state"`
 	Car   *carJSON      `json:"car"`
+	// IsExtra is always present, never omitted.
+	IsExtra bool `json:"is_extra"`
 }
 
 type errorBody struct {
@@ -52,7 +55,7 @@ func toCar(c catalog.Car) carJSON {
 }
 
 func toToday(t catalog.Today) todayJSON {
-	out := todayJSON{State: t.State}
+	out := todayJSON{State: t.State, IsExtra: t.IsExtra}
 	if t.Car != nil {
 		c := toCar(*t.Car)
 		out.Car = &c
@@ -124,6 +127,23 @@ func mountAPI(mux *http.ServeMux, cfg Config) {
 		}
 	}))
 
+	mux.HandleFunc("POST /api/extra", guard(func(w http.ResponseWriter, r *http.Request) {
+		puller, ok := store.(catalog.ExtraPuller)
+		if !ok {
+			writeError(w, http.StatusServiceUnavailable, "internal", "extras unavailable")
+			return
+		}
+		t, err := puller.PullExtra(r.Context())
+		switch {
+		case errors.Is(err, catalog.ErrCarWaiting):
+			writeError(w, http.StatusConflict, "car_waiting", "a car is already waiting")
+		case err != nil:
+			internalError(w, r, err)
+		default:
+			writeJSON(w, http.StatusOK, toToday(t))
+		}
+	}))
+
 	mux.HandleFunc("GET /api/garage", guard(func(w http.ResponseWriter, r *http.Request) {
 		cars, err := store.Garage(r.Context())
 		if err != nil {
@@ -135,6 +155,7 @@ func mountAPI(mux *http.ServeMux, cfg Config) {
 			out = append(out, garageCarJSON{
 				carJSON:   toCar(c.Car),
 				LearnedAt: c.LearnedAt.UTC().Format(time.RFC3339Nano),
+				IsExtra:   c.IsExtra,
 			})
 		}
 		writeJSON(w, http.StatusOK, struct {

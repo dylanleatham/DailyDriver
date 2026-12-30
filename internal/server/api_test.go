@@ -27,6 +27,17 @@ func (f *fakeStore) MarkLearned(_ context.Context, id int64) (catalog.Today, err
 }
 func (f *fakeStore) Garage(context.Context) ([]catalog.LearnedCar, error) { return f.garage, f.err }
 
+// extraStore adds PullExtra to fakeStore.
+type extraStore struct {
+	fakeStore
+	pulled  catalog.Today
+	pullErr error
+}
+
+func (f *extraStore) PullExtra(context.Context) (catalog.Today, error) {
+	return f.pulled, f.pullErr
+}
+
 func do(t *testing.T, h http.Handler, method, path, body string) (*http.Response, string) {
 	t.Helper()
 	req := httptest.NewRequestWithContext(t.Context(), method, path, strings.NewReader(body))
@@ -44,16 +55,16 @@ func TestAPI(t *testing.T) {
 	learnedAt := time.Date(2026, 12, 24, 19, 7, 20, 661e6, time.UTC)
 	tests := []struct {
 		name         string
-		store        *fakeStore
+		store        catalog.Store
 		method, path string
 		body         string
 		status       int
 		want         string
 	}{
 		{"today waiting", &fakeStore{today: catalog.Today{State: catalog.StateWaiting, Car: testCar}}, "GET", "/api/today", "", 200,
-			`{"state":"waiting","car":{"id":7,"name":"A B","brand":"Br","year_introduced":1999,"photo_url":"/photos/a%20b.png"}}`},
+			`{"state":"waiting","car":{"id":7,"name":"A B","brand":"Br","year_introduced":1999,"photo_url":"/photos/a%20b.png"},"is_extra":false}`},
 		{"today empty", &fakeStore{today: catalog.Today{State: catalog.StateEmpty}}, "GET", "/api/today", "", 200,
-			`{"state":"empty","car":null}`},
+			`{"state":"empty","car":null,"is_extra":false}`},
 		{"today error", &fakeStore{err: errors.New("db")}, "GET", "/api/today", "", 500,
 			`{"error":{"code":"internal","message":"internal error"}}`},
 		{"learned ok", &fakeStore{today: catalog.Today{State: catalog.StateLearned, Car: testCar}}, "POST", "/api/today/learned", `{"car_id":7}`, 200,
@@ -69,6 +80,24 @@ func TestAPI(t *testing.T) {
 		{"garage", &fakeStore{garage: []catalog.LearnedCar{{Car: *testCar, LearnedAt: learnedAt}}}, "GET", "/api/garage", "", 200,
 			`"learned_at":"2026-12-24T19:07:20.661Z"`},
 		{"garage error", &fakeStore{err: errors.New("db")}, "GET", "/api/garage", "", 500, `"internal"`},
+		{"garage is_extra", &fakeStore{garage: []catalog.LearnedCar{{Car: *testCar, LearnedAt: learnedAt, IsExtra: true}}}, "GET", "/api/garage", "", 200,
+			`"learned_at":"2026-12-24T19:07:20.661Z","is_extra":true}`},
+		{"garage not extra", &fakeStore{garage: []catalog.LearnedCar{{Car: *testCar, LearnedAt: learnedAt}}}, "GET", "/api/garage", "", 200,
+			`"learned_at":"2026-12-24T19:07:20.661Z","is_extra":false}`},
+		{"today is_extra", &fakeStore{today: catalog.Today{State: catalog.StateWaiting, Car: testCar, IsExtra: true}}, "GET", "/api/today", "", 200,
+			`"photo_url":"/photos/a%20b.png"},"is_extra":true}`},
+		{"extra waiting", &extraStore{pulled: catalog.Today{State: catalog.StateWaiting, Car: testCar, IsExtra: true}}, "POST", "/api/extra", "", 200,
+			`{"state":"waiting","car":{"id":7,"name":"A B","brand":"Br","year_introduced":1999,"photo_url":"/photos/a%20b.png"},"is_extra":true}`},
+		{"extra ignores body", &extraStore{pulled: catalog.Today{State: catalog.StateWaiting, Car: testCar, IsExtra: true}}, "POST", "/api/extra", "not json", 200,
+			`"is_extra":true`},
+		{"extra empty", &extraStore{pulled: catalog.Today{State: catalog.StateEmpty}}, "POST", "/api/extra", "", 200,
+			`{"state":"empty","car":null,"is_extra":false}`},
+		{"extra car waiting", &extraStore{pullErr: catalog.ErrCarWaiting}, "POST", "/api/extra", "", 409,
+			`{"error":{"code":"car_waiting","message":"a car is already waiting"}}`},
+		{"extra error", &extraStore{pullErr: errors.New("db")}, "POST", "/api/extra", "", 500,
+			`{"error":{"code":"internal","message":"internal error"}}`},
+		{"extra no puller", &fakeStore{}, "POST", "/api/extra", "", 503, `"internal"`},
+		{"extra wrong method", &extraStore{}, "GET", "/api/extra", "", 404, `"not_found"`},
 		{"unknown api", &fakeStore{}, "GET", "/api/nope", "", 404, `"not_found"`},
 	}
 	for _, tt := range tests {
