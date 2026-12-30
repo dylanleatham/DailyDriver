@@ -377,6 +377,45 @@ def test_non_image_photo_skipped_db(ps_db_url: str, tmp_path: Path) -> None:
     assert list(tmp_path.iterdir()) == []
 
 
+def test_main_bucket_default_client(
+    ps_db_url: str, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    import google.cloud.storage as gcs
+
+    monkeypatch.chdir(tmp_path)
+    _clear_store_env(monkeypatch)
+    created: list[PsClient] = []
+
+    class PsDefaultClient(PsClient):
+        def __init__(self, *a: Any, **k: Any) -> None:
+            super().__init__()
+            created.append(self)
+
+    monkeypatch.setattr(gcs, "Client", PsDefaultClient)
+    code = cli.main(
+        [
+            "--provider",
+            "fixture",
+            "--database-url",
+            ps_db_url,
+            "--photo-bucket",
+            "bkt",
+        ]
+    )
+    assert code == 0
+    assert len(created) == 1
+    objects = created[0].objects
+    assert objects
+    with psycopg.connect(ps_db_url) as conn:
+        keys = {r[0] for r in conn.execute("SELECT photo_key FROM cars").fetchall()}
+    assert keys
+    assert {k for _, k in objects} == keys
+    for (bucket, key), (data, _ctype) in objects.items():
+        assert bucket == "bkt"
+        assert hashlib.sha256(data).hexdigest() + ".png" == key
+    assert list(tmp_path.iterdir()) == []
+
+
 def ps_nolicence_record(slug: str, lic: Any) -> CarRecord:
     rec = ps_record(slug, "png")
     photo = replace(rec.photo, credit="Someone", license=lic)
