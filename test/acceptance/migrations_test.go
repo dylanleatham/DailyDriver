@@ -39,6 +39,7 @@ var wantSchema = map[string]map[string]col{
 	"today_state": {
 		"id": {"smallint", false}, "car_id": {"bigint", true},
 		"offered_at": {"timestamp with time zone", true},
+		"is_extra":   {"boolean", false},
 	},
 	"schema_migrations": {
 		"version": {"integer", false}, "applied_at": {"timestamp with time zone", false},

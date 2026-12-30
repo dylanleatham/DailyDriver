@@ -39,7 +39,7 @@ stack on every pull request (`.github/workflows/ci.yml`).
 
 ## Endpoints
 
-- `GET /api/today`, `POST /api/today/learned`, `GET /api/garage`: the API.
+- `GET /api/today`, `POST /api/today/learned`, `POST /api/extra`, `GET /api/garage`: the API.
 - `GET /photos/{key}`: a car photo.
 - `GET /healthz`: liveness.
 - `GET /readyz`: readiness (200 once migrations are applied and Postgres

@@ -176,6 +176,182 @@ func TestTodayAllLearnedIsEmpty(t *testing.T) {
 	}
 }
 
+func learnToday(t *testing.T, s *catalog.Postgres) catalog.Today {
+	t.Helper()
+	ctx := context.Background()
+	today, err := s.Today(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	got, err := s.MarkLearned(ctx, today.Car.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return got
+}
+
+func TestPullExtraBranches(t *testing.T) {
+	ctx := context.Background()
+	pool := dbtest.New(t)
+	seed(t, pool, 3)
+	s := catalog.NewPostgres(pool)
+
+	if _, err := s.PullExtra(ctx); !errors.Is(err, catalog.ErrCarWaiting) {
+		t.Fatalf("before offer: %v", err)
+	}
+	daily, err := s.Today(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if daily.IsExtra {
+		t.Fatal("daily car is extra")
+	}
+	if _, err := s.PullExtra(ctx); !errors.Is(err, catalog.ErrCarWaiting) {
+		t.Fatalf("daily waiting: %v", err)
+	}
+	if _, err := s.MarkLearned(ctx, daily.Car.ID); err != nil {
+		t.Fatal(err)
+	}
+	extra, err := s.PullExtra(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if extra.State != catalog.StateWaiting || !extra.IsExtra || extra.Car == nil || extra.Car.ID == daily.Car.ID {
+		t.Fatalf("extra = %+v", extra)
+	}
+	if again, err := s.Today(ctx); err != nil || again.Car.ID != extra.Car.ID || !again.IsExtra || again.State != catalog.StateWaiting {
+		t.Fatalf("today after extra = %+v, %v", again, err)
+	}
+	// An old offered_at must not make Today replace a waiting extra (AC-10).
+	exec(t, pool, "UPDATE today_state SET offered_at = now() - interval '3 days'")
+	if again, err := s.Today(ctx); err != nil || again.Car.ID != extra.Car.ID {
+		t.Fatalf("today next day = %+v, %v", again, err)
+	}
+	if _, err := s.PullExtra(ctx); !errors.Is(err, catalog.ErrCarWaiting) {
+		t.Fatalf("extra waiting: %v", err)
+	}
+	learned, err := s.MarkLearned(ctx, extra.Car.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if learned.State != catalog.StateLearned || !learned.IsExtra {
+		t.Fatalf("learned = %+v", learned)
+	}
+	g, err := s.Garage(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(g) != 2 || !g[0].IsExtra || g[1].IsExtra {
+		t.Fatalf("garage = %+v", g)
+	}
+	// Last car, then none left.
+	last, err := s.PullExtra(ctx)
+	if err != nil || !last.IsExtra {
+		t.Fatalf("last = %+v, %v", last, err)
+	}
+	if _, err := s.MarkLearned(ctx, last.Car.ID); err != nil {
+		t.Fatal(err)
+	}
+	empty, err := s.PullExtra(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if empty.State != catalog.StateEmpty || empty.Car != nil || empty.IsExtra {
+		t.Fatalf("empty = %+v", empty)
+	}
+	var carID int64
+	if err := pool.QueryRow(ctx, "SELECT car_id FROM today_state").Scan(&carID); err != nil || carID != last.Car.ID {
+		t.Fatalf("state changed: %d %v", carID, err)
+	}
+}
+
+func TestPullExtraRandom(t *testing.T) {
+	ctx := context.Background()
+	pool := dbtest.New(t)
+	seed(t, pool, 3)
+	s := catalog.NewPostgres(pool)
+	learnToday(t, s)
+	seen := map[int64]bool{}
+	for i := 0; i < 40; i++ {
+		got, err := s.PullExtra(ctx)
+		if err != nil {
+			t.Fatal(err)
+		}
+		seen[got.Car.ID] = true
+		exec(t, pool, "UPDATE today_state SET car_id = (SELECT car_id FROM learned_cars LIMIT 1), is_extra = false")
+	}
+	if len(seen) != 2 {
+		t.Fatalf("seen %v, want both unlearned cars", seen)
+	}
+}
+
+func TestPullExtraConcurrent(t *testing.T) {
+	ctx := context.Background()
+	pool := dbtest.New(t)
+	seed(t, pool, 4)
+	s := catalog.NewPostgres(pool)
+	learnToday(t, s)
+	errs := make([]error, 6)
+	var wg sync.WaitGroup
+	for i := range errs {
+		wg.Add(1)
+		go func() {
+			defer wg.Done()
+			_, errs[i] = s.PullExtra(ctx)
+		}()
+	}
+	wg.Wait()
+	ok := 0
+	for _, e := range errs {
+		switch {
+		case e == nil:
+			ok++
+		case errors.Is(e, catalog.ErrCarWaiting):
+		default:
+			t.Fatalf("unexpected: %v", e)
+		}
+	}
+	if ok != 1 {
+		t.Fatalf("successes = %d", ok)
+	}
+}
+
+func TestPullExtraErrors(t *testing.T) {
+	ctx := context.Background()
+	cases := []struct {
+		name   string
+		break_ string
+	}{
+		{"lock", "ALTER TABLE today_state RENAME TO ts_gone"},
+		{"learned check", "ALTER TABLE learned_cars RENAME TO lc_gone"},
+		{"update", "ALTER TABLE today_state ADD CONSTRAINT never CHECK (is_extra = false)"},
+		{"car", "ALTER TABLE cars RENAME COLUMN photo_key TO pk_gone"},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			pool := dbtest.New(t)
+			seed(t, pool, 2)
+			s := catalog.NewPostgres(pool)
+			learnToday(t, s)
+			exec(t, pool, tc.break_)
+			_, err := s.PullExtra(ctx)
+			if err == nil || errors.Is(err, catalog.ErrCarWaiting) {
+				t.Fatalf("want a database error, got %v", err)
+			}
+		})
+	}
+	t.Run("pick", func(t *testing.T) {
+		pool := dbtest.New(t)
+		seed(t, pool, 2)
+		s := catalog.NewPostgres(pool)
+		learnToday(t, s)
+		exec(t, pool, "ALTER TABLE cars RENAME TO cars_gone")
+		if _, err := s.PullExtra(ctx); err == nil || errors.Is(err, catalog.ErrCarWaiting) {
+			t.Fatalf("got %v", err)
+		}
+	})
+}
+
 // exec runs DDL that breaks the schema so a store call hits a database error.
 func exec(t *testing.T, pool *pgxpool.Pool, sql string) {
 	t.Helper()

@@ -15,7 +15,10 @@ type Postgres struct {
 	pool *pgxpool.Pool
 }
 
-var _ Store = (*Postgres)(nil)
+var (
+	_ Store       = (*Postgres)(nil)
+	_ ExtraPuller = (*Postgres)(nil)
+)
 
 // NewPostgres returns a Store on pool.
 func NewPostgres(pool *pgxpool.Pool) *Postgres {
@@ -40,18 +43,20 @@ func (p *Postgres) isLearned(ctx context.Context, tx pgx.Tx, id int64) (bool, er
 	return ok, err
 }
 
-// lockState locks the today_state row and returns the waiting car id, if any.
-func lockState(ctx context.Context, tx pgx.Tx) (*int64, error) {
+// lockState locks the today_state row and returns the waiting car id, if any,
+// and whether it is an extra.
+func lockState(ctx context.Context, tx pgx.Tx) (*int64, bool, error) {
 	var id *int64
-	err := tx.QueryRow(ctx, "SELECT car_id FROM today_state WHERE id = 1 FOR UPDATE").Scan(&id)
-	return id, err
+	var extra bool
+	err := tx.QueryRow(ctx, "SELECT car_id, is_extra FROM today_state WHERE id = 1 FOR UPDATE").Scan(&id, &extra)
+	return id, extra, err
 }
 
 // Today returns today's car, choosing a random unlearned one on first call.
 func (p *Postgres) Today(ctx context.Context) (Today, error) {
 	var out Today
 	err := pgx.BeginFunc(ctx, p.pool, func(tx pgx.Tx) error {
-		id, err := lockState(ctx, tx)
+		id, extra, err := lockState(ctx, tx)
 		if err != nil {
 			return err
 		}
@@ -67,10 +72,11 @@ func (p *Postgres) Today(ctx context.Context) (Today, error) {
 			if err != nil {
 				return err
 			}
-			if _, err := tx.Exec(ctx, "UPDATE today_state SET car_id = $1, offered_at = now() WHERE id = 1", picked); err != nil {
+			if _, err := tx.Exec(ctx, "UPDATE today_state SET car_id = $1, offered_at = now(), is_extra = false WHERE id = 1", picked); err != nil {
 				return err
 			}
 			id = &picked
+			extra = false
 		}
 		car, err := p.car(ctx, tx, *id)
 		if err != nil {
@@ -80,7 +86,7 @@ func (p *Postgres) Today(ctx context.Context) (Today, error) {
 		if err != nil {
 			return err
 		}
-		out = Today{State: StateWaiting, Car: &car}
+		out = Today{State: StateWaiting, Car: &car, IsExtra: extra}
 		if learned {
 			out.State = StateLearned
 		}
@@ -97,7 +103,7 @@ func (p *Postgres) Today(ctx context.Context) (Today, error) {
 func (p *Postgres) MarkLearned(ctx context.Context, carID int64) (Today, error) {
 	var out Today
 	err := pgx.BeginFunc(ctx, p.pool, func(tx pgx.Tx) error {
-		id, err := lockState(ctx, tx)
+		id, extra, err := lockState(ctx, tx)
 		if err != nil {
 			return err
 		}
@@ -114,14 +120,14 @@ func (p *Postgres) MarkLearned(ctx context.Context, carID int64) (Today, error) 
 		if *id != carID {
 			return ErrNotWaitingCar
 		}
-		if _, err := tx.Exec(ctx, "INSERT INTO learned_cars (car_id, learned_at, is_extra) VALUES ($1, now(), false)", carID); err != nil {
+		if _, err := tx.Exec(ctx, "INSERT INTO learned_cars (car_id, learned_at, is_extra) VALUES ($1, now(), $2)", carID, extra); err != nil {
 			return err
 		}
 		car, err := p.car(ctx, tx, carID)
 		if err != nil {
 			return err
 		}
-		out = Today{State: StateLearned, Car: &car}
+		out = Today{State: StateLearned, Car: &car, IsExtra: extra}
 		return nil
 	})
 	if err != nil {
@@ -133,9 +139,59 @@ func (p *Postgres) MarkLearned(ctx context.Context, carID int64) (Today, error) 
 	return out, nil
 }
 
+// PullExtra makes a random unlearned car the waiting car, flagged extra. It
+// returns ErrCarWaiting when a car is waiting or none was offered yet, and the
+// empty state, changing nothing, when every car is learned.
+func (p *Postgres) PullExtra(ctx context.Context) (Today, error) {
+	var out Today
+	err := pgx.BeginFunc(ctx, p.pool, func(tx pgx.Tx) error {
+		id, _, err := lockState(ctx, tx)
+		if err != nil {
+			return err
+		}
+		if id == nil {
+			return ErrCarWaiting
+		}
+		learned, err := p.isLearned(ctx, tx, *id)
+		if err != nil {
+			return err
+		}
+		if !learned {
+			return ErrCarWaiting
+		}
+		var picked int64
+		err = tx.QueryRow(ctx, `SELECT id FROM cars
+			WHERE id NOT IN (SELECT car_id FROM learned_cars)
+			ORDER BY random() LIMIT 1`).Scan(&picked)
+		if errors.Is(err, pgx.ErrNoRows) {
+			out = Today{State: StateEmpty}
+			return nil
+		}
+		if err != nil {
+			return err
+		}
+		if _, err := tx.Exec(ctx, "UPDATE today_state SET car_id = $1, offered_at = now(), is_extra = true WHERE id = 1", picked); err != nil {
+			return err
+		}
+		car, err := p.car(ctx, tx, picked)
+		if err != nil {
+			return err
+		}
+		out = Today{State: StateWaiting, Car: &car, IsExtra: true}
+		return nil
+	})
+	if err != nil {
+		if errors.Is(err, ErrCarWaiting) {
+			return Today{}, err
+		}
+		return Today{}, fmt.Errorf("catalog: pull extra: %w", err)
+	}
+	return out, nil
+}
+
 // Garage returns every learned car, newest first.
 func (p *Postgres) Garage(ctx context.Context) ([]LearnedCar, error) {
-	rows, err := p.pool.Query(ctx, "SELECT "+carColumns+`, l.learned_at
+	rows, err := p.pool.Query(ctx, "SELECT "+carColumns+`, l.learned_at, l.is_extra
 		FROM learned_cars l JOIN cars c ON c.id = l.car_id
 		ORDER BY l.learned_at DESC, c.id DESC`)
 	if err != nil {
@@ -145,7 +201,7 @@ func (p *Postgres) Garage(ctx context.Context) ([]LearnedCar, error) {
 	out := []LearnedCar{}
 	for rows.Next() {
 		var lc LearnedCar
-		if err := rows.Scan(&lc.ID, &lc.Name, &lc.Brand, &lc.YearIntroduced, &lc.PhotoKey, &lc.LearnedAt); err != nil {
+		if err := rows.Scan(&lc.ID, &lc.Name, &lc.Brand, &lc.YearIntroduced, &lc.PhotoKey, &lc.LearnedAt, &lc.IsExtra); err != nil {
 			return nil, fmt.Errorf("catalog: garage: %w", err)
 		}
 		out = append(out, lc)
