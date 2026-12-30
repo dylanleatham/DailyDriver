@@ -375,3 +375,64 @@ def test_non_image_photo_skipped_db(ps_db_url: str, tmp_path: Path) -> None:
         row = conn.execute("SELECT count(*) FROM cars WHERE slug = 'gif'").fetchone()
         assert row == (0,)
     assert list(tmp_path.iterdir()) == []
+
+
+def ps_nolicence_record(slug: str, lic: Any) -> CarRecord:
+    rec = ps_record(slug, "png")
+    photo = replace(rec.photo, credit="Someone", license=lic)
+    return replace(rec, photo=photo)
+
+
+@pytest.mark.parametrize("lic", [None, ""])
+def test_missing_licence_skipped_dir(lic: Any, tmp_path: Path) -> None:
+    cat = PsCatalog()
+    report = cli.run(
+        PsProvider([ps_nolicence_record("nl", lic)]), cat, DirPhotoWriter(tmp_path)
+    )
+    assert report.skipped == 1
+    assert (report.new, report.changed, report.unchanged) == (0, 0, 0)
+    assert "nl" not in cat.rows
+    assert list(tmp_path.iterdir()) == []
+
+
+@pytest.mark.parametrize("lic", [None, ""])
+def test_missing_licence_skipped_bucket(lic: Any) -> None:
+    cat = PsCatalog()
+    client = PsClient()
+    good = ps_record("good", "png")
+    report = cli.run(
+        PsProvider([ps_nolicence_record("nl", lic), good]),
+        cat,
+        BucketPhotoWriter("bkt", client),
+    )
+    assert report.skipped == 1 and report.new == 1
+    assert set(cat.rows) == {"good"}
+    assert list(client.objects) == [("bkt", cat.rows["good"][1])]
+
+
+@pytest.mark.parametrize("lic", [None, ""])
+def test_missing_licence_skipped_db_exit0(
+    lic: Any,
+    ps_db_url: str,
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    _clear_store_env(monkeypatch)
+    rec = ps_nolicence_record("nl", lic)
+    monkeypatch.setattr(FixtureProvider, "cars", lambda self: [rec])
+    code = cli.main(
+        [
+            "--provider",
+            "fixture",
+            "--database-url",
+            ps_db_url,
+            "--photo-dir",
+            str(tmp_path),
+        ]
+    )
+    assert code == 0
+    assert "skipped=1" in capsys.readouterr().out
+    with psycopg.connect(ps_db_url) as conn:
+        assert conn.execute("SELECT count(*) FROM cars").fetchone() == (0,)
+    assert list(tmp_path.iterdir()) == []
