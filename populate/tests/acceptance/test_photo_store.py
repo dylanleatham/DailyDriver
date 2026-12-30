@@ -333,3 +333,45 @@ def test_fixture_offline(
         assert re.fullmatch(r"[0-9a-f]{64}\.png", key)
         assert credit and lic
         assert (tmp_path / key).is_file()
+
+
+PS_GIF = b"GIF89a" + b"\x01\x00\x01\x00" + b"gif-body-4"
+
+
+def ps_gif_record(slug: str) -> CarRecord:
+    rec = ps_record(slug, "jpg")
+    photo = replace(rec.photo, data=PS_GIF, ext="jpg", credit="Someone", license="CC0")
+    return replace(rec, photo=photo)
+
+
+def test_non_image_photo_skipped_dir(tmp_path: Path) -> None:
+    cat = PsCatalog()
+    report = cli.run(PsProvider([ps_gif_record("gif")]), cat, DirPhotoWriter(tmp_path))
+    assert report.skipped == 1
+    assert (report.new, report.changed, report.unchanged) == (0, 0, 0)
+    assert "gif" not in cat.rows
+    assert list(tmp_path.iterdir()) == []
+
+
+def test_non_image_photo_skipped_bucket() -> None:
+    cat = PsCatalog()
+    client = PsClient()
+    good = ps_record("good", "png")
+    report = cli.run(
+        PsProvider([ps_gif_record("gif"), good]), cat, BucketPhotoWriter("bkt", client)
+    )
+    assert report.skipped == 1 and report.new == 1
+    assert set(cat.rows) == {"good"}
+    assert list(client.objects) == [("bkt", cat.rows["good"][1])]
+
+
+def test_non_image_photo_skipped_db(ps_db_url: str, tmp_path: Path) -> None:
+    with PostgresCatalog(ps_db_url) as cat:
+        report = cli.run(
+            PsProvider([ps_gif_record("gif")]), cat, DirPhotoWriter(tmp_path)
+        )
+    assert report.skipped == 1
+    with psycopg.connect(ps_db_url) as conn:
+        row = conn.execute("SELECT count(*) FROM cars WHERE slug = 'gif'").fetchone()
+        assert row == (0,)
+    assert list(tmp_path.iterdir()) == []
