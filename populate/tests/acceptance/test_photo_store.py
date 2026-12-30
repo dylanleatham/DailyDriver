@@ -477,6 +477,67 @@ def test_missing_licence_skipped_db_exit0(
     assert list(tmp_path.iterdir()) == []
 
 
+def ps_nocredit_record(slug: str, credit: Any) -> CarRecord:
+    rec = ps_record(slug, "png")
+    photo = replace(rec.photo, credit=credit, license="CC BY 4.0")
+    return replace(rec, photo=photo)
+
+
+@pytest.mark.parametrize("credit", [None, ""])
+def test_missing_credit_skipped_dir(credit: Any, tmp_path: Path) -> None:
+    cat = PsCatalog()
+    report = cli.run(
+        PsProvider([ps_nocredit_record("nc", credit)]), cat, DirPhotoWriter(tmp_path)
+    )
+    assert report.skipped == 1
+    assert (report.new, report.changed, report.unchanged) == (0, 0, 0)
+    assert "nc" not in cat.rows
+    assert list(tmp_path.iterdir()) == []
+
+
+@pytest.mark.parametrize("credit", [None, ""])
+def test_missing_credit_skipped_bucket(credit: Any) -> None:
+    cat = PsCatalog()
+    client = PsClient()
+    good = ps_record("good", "png")
+    report = cli.run(
+        PsProvider([ps_nocredit_record("nc", credit), good]),
+        cat,
+        BucketPhotoWriter("bkt", client),
+    )
+    assert report.skipped == 1 and report.new == 1
+    assert set(cat.rows) == {"good"}
+    assert list(client.objects) == [("bkt", cat.rows["good"][1])]
+
+
+@pytest.mark.parametrize("credit", [None, ""])
+def test_missing_credit_skipped_db_exit0(
+    credit: Any,
+    ps_db_url: str,
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    _clear_store_env(monkeypatch)
+    rec = ps_nocredit_record("nc", credit)
+    monkeypatch.setattr(FixtureProvider, "cars", lambda self: [rec])
+    code = cli.main(
+        [
+            "--provider",
+            "fixture",
+            "--database-url",
+            ps_db_url,
+            "--photo-dir",
+            str(tmp_path),
+        ]
+    )
+    assert code == 0
+    assert "skipped=1" in capsys.readouterr().out
+    with psycopg.connect(ps_db_url) as conn:
+        assert conn.execute("SELECT count(*) FROM cars").fetchone() == (0,)
+    assert list(tmp_path.iterdir()) == []
+
+
 PS_RIFF_BAD = {
     "wav": b"RIFF" + b"\x10\x00\x00\x00" + b"WAVE" + b"wav-body-5",
     "avi": b"RIFF" + b"\x10\x00\x00\x00" + b"AVI " + b"avi-body-6",
