@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"time"
 
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
@@ -12,14 +13,58 @@ import (
 // Postgres is the Store backed by Postgres. The waiting car lives in the
 // single today_state row, which every call locks with FOR UPDATE.
 type Postgres struct {
-	pool *pgxpool.Pool
+	pool  *pgxpool.Pool
+	clock Clock
+	rand  Rand
+	loc   *time.Location
 }
 
 var _ Store = (*Postgres)(nil)
 
+// Option configures a Postgres store.
+type Option func(*Postgres)
+
+// WithClock sets the clock. A nil clock keeps the default.
+func WithClock(c Clock) Option {
+	return func(p *Postgres) {
+		if c != nil {
+			p.clock = c
+		}
+	}
+}
+
+// WithRand sets the random source. A nil source keeps the default.
+func WithRand(r Rand) Option {
+	return func(p *Postgres) {
+		if r != nil {
+			p.rand = r
+		}
+	}
+}
+
+// WithLocation sets the zone whose calendar days count. Nil keeps the default.
+func WithLocation(loc *time.Location) Option {
+	return func(p *Postgres) {
+		if loc != nil {
+			p.loc = loc
+		}
+	}
+}
+
 // NewPostgres returns a Store on pool.
-func NewPostgres(pool *pgxpool.Pool) *Postgres {
-	return &Postgres{pool: pool}
+func NewPostgres(pool *pgxpool.Pool, opts ...Option) *Postgres {
+	p := &Postgres{pool: pool, clock: SystemClock{}, rand: NewRand()}
+	for _, o := range opts {
+		o(p)
+	}
+	if p.loc == nil {
+		loc, err := LoadZone(Zone)
+		if err != nil {
+			panic(err)
+		}
+		p.loc = loc
+	}
+	return p
 }
 
 const carColumns = "c.id, c.name, c.brand, c.year_introduced, c.photo_key"
@@ -47,7 +92,15 @@ func lockState(ctx context.Context, tx pgx.Tx) (*int64, error) {
 	return id, err
 }
 
-// Today returns today's car, choosing a random unlearned one on first call.
+// pacificDate is t's calendar date in the store's zone, as midnight UTC so
+// dates compare with Before.
+func (p *Postgres) pacificDate(t time.Time) time.Time {
+	y, m, d := t.In(p.loc).Date()
+	return time.Date(y, m, d, 0, 0, 0, 0, time.UTC)
+}
+
+// Today returns today's car. A waiting car stays until learned; a new one is
+// picked only once the previous car was learned on an earlier Pacific day.
 func (p *Postgres) Today(ctx context.Context) (Today, error) {
 	var out Today
 	err := pgx.BeginFunc(ctx, p.pool, func(tx pgx.Tx) error {
@@ -55,35 +108,52 @@ func (p *Postgres) Today(ctx context.Context) (Today, error) {
 		if err != nil {
 			return err
 		}
-		if id == nil {
-			var picked int64
-			err := tx.QueryRow(ctx, `SELECT id FROM cars
-				WHERE id NOT IN (SELECT car_id FROM learned_cars)
-				ORDER BY random() LIMIT 1`).Scan(&picked)
+		now := p.clock.Now()
+		if id != nil {
+			car, err := p.car(ctx, tx, *id)
+			if err != nil {
+				return err
+			}
+			var learnedAt time.Time
+			err = tx.QueryRow(ctx, "SELECT learned_at FROM learned_cars WHERE car_id = $1", *id).Scan(&learnedAt)
 			if errors.Is(err, pgx.ErrNoRows) {
-				out = Today{State: StateEmpty}
+				out = Today{State: StateWaiting, Car: &car}
 				return nil
 			}
 			if err != nil {
 				return err
 			}
-			if _, err := tx.Exec(ctx, "UPDATE today_state SET car_id = $1, offered_at = now() WHERE id = 1", picked); err != nil {
-				return err
+			if !p.pacificDate(learnedAt).Before(p.pacificDate(now)) {
+				out = Today{State: StateLearned, Car: &car}
+				return nil
 			}
-			id = &picked
 		}
-		car, err := p.car(ctx, tx, *id)
-		if err != nil {
+		var n int
+		if err := tx.QueryRow(ctx, "SELECT count(*) FROM cars WHERE id NOT IN (SELECT car_id FROM learned_cars)").Scan(&n); err != nil {
 			return err
 		}
-		learned, err := p.isLearned(ctx, tx, *id)
+		if n == 0 {
+			out = Today{State: StateEmpty}
+			return nil
+		}
+		idx := p.rand.IntN(n)
+		if idx < 0 || idx >= n {
+			return fmt.Errorf("random index %d outside [0, %d)", idx, n)
+		}
+		var picked int64
+		if err := tx.QueryRow(ctx, `SELECT id FROM cars
+			WHERE id NOT IN (SELECT car_id FROM learned_cars)
+			ORDER BY id OFFSET $1 LIMIT 1`, idx).Scan(&picked); err != nil {
+			return err
+		}
+		if _, err := tx.Exec(ctx, "UPDATE today_state SET car_id = $1, offered_at = $2 WHERE id = 1", picked, now); err != nil {
+			return err
+		}
+		car, err := p.car(ctx, tx, picked)
 		if err != nil {
 			return err
 		}
 		out = Today{State: StateWaiting, Car: &car}
-		if learned {
-			out.State = StateLearned
-		}
 		return nil
 	})
 	if err != nil {
@@ -114,7 +184,7 @@ func (p *Postgres) MarkLearned(ctx context.Context, carID int64) (Today, error) 
 		if *id != carID {
 			return ErrNotWaitingCar
 		}
-		if _, err := tx.Exec(ctx, "INSERT INTO learned_cars (car_id, learned_at, is_extra) VALUES ($1, now(), false)", carID); err != nil {
+		if _, err := tx.Exec(ctx, "INSERT INTO learned_cars (car_id, learned_at, is_extra) VALUES ($1, $2, false)", carID, p.clock.Now()); err != nil {
 			return err
 		}
 		car, err := p.car(ctx, tx, carID)
