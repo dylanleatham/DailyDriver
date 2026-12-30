@@ -9,7 +9,10 @@ from dailydriver_populate import cli
 # Nothing listens on port 1, so a run that wrongly goes on fails fast.
 DB_URL = "postgres://u:p@127.0.0.1:1/db"
 MESSAGE = "--photo-dir or PHOTO_DIR is required"
-EXPECTED = "dailydriver_populate: error: --photo-dir or PHOTO_DIR is required"
+EXPECTED = (
+    "dailydriver_populate: error: --photo-dir or PHOTO_DIR is required, "
+    "or --photo-bucket or PHOTO_BUCKET"
+)
 
 
 def test_photo_dir_required_with_database_flag(

@@ -42,6 +42,15 @@ helm rollback dailydriver-populate <revision>
 kubectl scale deployment/dailydriver-populate --replicas=<n>
 ```
 
+### Choose the photo store
+
+Pass exactly one of `--photo-dir` (`PHOTO_DIR`) or `--photo-bucket`
+(`PHOTO_BUCKET`). Both or neither exits 2 before anything is opened. The bucket
+store uses Application Default Credentials. Photos are keyed
+`<64 hex sha256>.<jpg|png|webp>`; rerunning overwrites the same key harmlessly,
+and old-format files left behind after the key change are harmless. A storage
+error aborts the run with exit 1 and no car row is written for it.
+
 ## Troubleshooting
 
 ### Pods are not ready

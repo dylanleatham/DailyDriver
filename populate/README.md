@@ -25,6 +25,16 @@ uv run python -m dailydriver_populate --provider fixture \
 [uv](https://docs.astral.sh/uv/) installs the Python version in
 `.python-version` and the packages `uv.lock` pins.
 
+### Photo store
+
+Photos go to exactly one store: a directory (`--photo-dir` / `PHOTO_DIR`) or a
+Cloud Storage bucket (`--photo-bucket` / `PHOTO_BUCKET`, using Application
+Default Credentials). Setting both, or neither, is a usage error (exit 2).
+
+Each photo is stored under its content hash: `<64 lowercase hex sha256>.<ext>`
+where `ext` is `jpg`, `png` or `webp`, decided from the file's leading bytes.
+The photo is stored before the car row; a storage error fails the run.
+
 ## Develop
 
 ```sh

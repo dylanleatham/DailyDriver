@@ -39,8 +39,8 @@ def test_unknown_provider() -> None:
 
 def test_photo_key() -> None:
     rec = next(iter(FixtureProvider().cars()))
-    digest = hashlib.sha256(rec.photo.data).hexdigest()[:12]
-    assert photo_key(rec) == f"{rec.slug}-{digest}.png"
+    digest = hashlib.sha256(rec.photo.data).hexdigest()
+    assert photo_key(rec) == f"{digest}.png"
 
 
 def test_dir_photo_writer(tmp_path: Path) -> None:
