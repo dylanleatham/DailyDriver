@@ -30,12 +30,15 @@ const (
 type Today struct {
 	State State
 	Car   *Car
+	// IsExtra is true when the car shown was pulled as an extra.
+	IsExtra bool
 }
 
 // LearnedCar is a car in the garage.
 type LearnedCar struct {
 	Car
 	LearnedAt time.Time
+	IsExtra   bool
 }
 
 // Errors MarkLearned returns.
@@ -45,7 +48,15 @@ var (
 	ErrNoWaitingCar = errors.New("catalog: no waiting car")
 	// ErrNotWaitingCar means the car given is not the waiting car.
 	ErrNotWaitingCar = errors.New("catalog: car is not the waiting car")
+	// ErrCarWaiting means PullExtra was refused: a car is waiting or none was
+	// offered yet.
+	ErrCarWaiting = errors.New("catalog: a car is waiting")
 )
+
+// ExtraPuller pulls an extra car once today's car is learned.
+type ExtraPuller interface {
+	PullExtra(ctx context.Context) (Today, error)
+}
 
 // Store is the catalog the API reads and writes.
 type Store interface {
