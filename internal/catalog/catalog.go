@@ -14,6 +14,13 @@ type Car struct {
 	Brand          string
 	YearIntroduced int
 	PhotoKey       string
+	Summary        string
+	Kind           string
+	InProduction   bool
+	NewPriceUSD    *int
+	PhotoSourceURL *string
+	PhotoCredit    *string
+	PhotoLicense   *string
 }
 
 // State is where today's car stands.

@@ -51,7 +51,7 @@ func TestAPI(t *testing.T) {
 		want         string
 	}{
 		{"today waiting", &fakeStore{today: catalog.Today{State: catalog.StateWaiting, Car: testCar}}, "GET", "/api/today", "", 200,
-			`{"state":"waiting","car":{"id":7,"name":"A B","brand":"Br","year_introduced":1999,"photo_url":"/photos/a%20b.png"}}`},
+			`{"state":"waiting","car":{"id":7,"name":"A B","brand":"Br","year_introduced":1999,"photo_url":"/photos/a%20b.png","summary":"","kind":"","in_production":false,"new_price_usd":null,"photo_credit":null,"photo_source":null,"photo_license":null}}`},
 		{"today empty", &fakeStore{today: catalog.Today{State: catalog.StateEmpty}}, "GET", "/api/today", "", 200,
 			`{"state":"empty","car":null}`},
 		{"today error", &fakeStore{err: errors.New("db")}, "GET", "/api/today", "", 500,
@@ -103,5 +103,35 @@ func TestNilStore(t *testing.T) {
 	resp, body := do(t, New(Config{Service: "t"}), "GET", "/api/today", "")
 	if resp.StatusCode != 503 || !strings.Contains(body, `"internal"`) {
 		t.Errorf("got %d %s", resp.StatusCode, body)
+	}
+}
+
+func TestPhotoSourceName(t *testing.T) {
+	s := func(v string) *string { return &v }
+	cases := []struct {
+		in   *string
+		want string
+	}{
+		{nil, ""},
+		{s(""), ""},
+		{s("::bad"), ""},
+		{s("/no/host"), ""},
+		{s("https://commons.wikimedia.org/wiki/File:X.jpg"), "Wikimedia Commons"},
+		{s("https://upload.wikimedia.org/a.jpg"), "Wikimedia Commons"},
+		{s("https://en.Wikipedia.org/a"), "Wikimedia Commons"},
+		{s("https://www.example.com/a"), "example.com"},
+		{s("https://media.gm.com/a"), "media.gm.com"},
+	}
+	for _, c := range cases {
+		got := photoSourceName(c.in)
+		if c.want == "" {
+			if got != nil {
+				t.Errorf("%v: got %q, want nil", c.in, *got)
+			}
+			continue
+		}
+		if got == nil || *got != c.want {
+			t.Errorf("%v: got %v, want %q", c.in, got, c.want)
+		}
 	}
 }
