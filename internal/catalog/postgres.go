@@ -15,7 +15,10 @@ type Postgres struct {
 	pool *pgxpool.Pool
 }
 
-var _ Store = (*Postgres)(nil)
+var (
+	_ Store   = (*Postgres)(nil)
+	_ Browser = (*Postgres)(nil)
+)
 
 // NewPostgres returns a Store on pool.
 func NewPostgres(pool *pgxpool.Pool) *Postgres {
@@ -135,7 +138,7 @@ func (p *Postgres) MarkLearned(ctx context.Context, carID int64) (Today, error) 
 
 // Garage returns every learned car, newest first.
 func (p *Postgres) Garage(ctx context.Context) ([]LearnedCar, error) {
-	rows, err := p.pool.Query(ctx, "SELECT "+carColumns+`, l.learned_at
+	rows, err := p.pool.Query(ctx, "SELECT "+carColumns+`, l.learned_at, l.is_extra
 		FROM learned_cars l JOIN cars c ON c.id = l.car_id
 		ORDER BY l.learned_at DESC, c.id DESC`)
 	if err != nil {
@@ -145,7 +148,7 @@ func (p *Postgres) Garage(ctx context.Context) ([]LearnedCar, error) {
 	out := []LearnedCar{}
 	for rows.Next() {
 		var lc LearnedCar
-		if err := rows.Scan(&lc.ID, &lc.Name, &lc.Brand, &lc.YearIntroduced, &lc.PhotoKey, &lc.LearnedAt); err != nil {
+		if err := rows.Scan(&lc.ID, &lc.Name, &lc.Brand, &lc.YearIntroduced, &lc.PhotoKey, &lc.LearnedAt, &lc.IsExtra); err != nil {
 			return nil, fmt.Errorf("catalog: garage: %w", err)
 		}
 		out = append(out, lc)
@@ -154,4 +157,13 @@ func (p *Postgres) Garage(ctx context.Context) ([]LearnedCar, error) {
 		return nil, fmt.Errorf("catalog: garage: %w", err)
 	}
 	return out, nil
+}
+
+// CatalogCount returns how many cars the catalog holds, learned or not.
+func (p *Postgres) CatalogCount(ctx context.Context) (int, error) {
+	var n int
+	if err := p.pool.QueryRow(ctx, "SELECT count(*) FROM cars").Scan(&n); err != nil {
+		return 0, fmt.Errorf("catalog: catalog count: %w", err)
+	}
+	return n, nil
 }

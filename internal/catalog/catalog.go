@@ -36,6 +36,7 @@ type Today struct {
 type LearnedCar struct {
 	Car
 	LearnedAt time.Time
+	IsExtra   bool
 }
 
 // Errors MarkLearned returns.
