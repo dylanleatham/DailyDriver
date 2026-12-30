@@ -7,7 +7,7 @@ import pytest
 from dailydriver_populate import catalog, cli
 from dailydriver_populate.providers.fixture import FixtureProvider
 
-_STORE: dict[str, tuple[Any, str]] = {}
+_STORE: dict[tuple[str, str], tuple[Any, str]] = {}
 
 
 class _SummaryFakeCatalog:
@@ -34,8 +34,8 @@ class _SummaryFakeCatalog:
         return None
 
     def upsert(self, record: Any, photo_key: str) -> str:
-        old = _STORE.get(record.slug)
-        _STORE[record.slug] = (record, photo_key)
+        old = _STORE.get((record.brand, record.name))
+        _STORE[(record.brand, record.name)] = (record, photo_key)
         if old is None:
             return "new"
         if old != (record, photo_key):

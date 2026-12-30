@@ -75,7 +75,7 @@ def test_fixture_provider_is_selected_through_the_provider_interface() -> None:
     provider = get_provider("fixture")
     records = list(provider.cars())
     assert len(records) >= 2
-    assert all(r.photo.data for r in records)
+    assert all(r.photo and r.photo.data for r in records)
     with pytest.raises(ValueError):
         get_provider("no-such-provider")
 

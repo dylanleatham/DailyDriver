@@ -16,7 +16,7 @@ class PhotoFile:
 
 
 @dataclass(frozen=True)
-class CarRecord:
+class CarResearch:
     slug: str
     brand: str
     name: str
@@ -28,13 +28,16 @@ class CarRecord:
     price_as_of: date | None
     price_source_url: str | None
     fact_sources: list[str]
-    photo: PhotoFile
+    photo: PhotoFile | None
+
+
+CarRecord = CarResearch
 
 
 class Provider(Protocol):
     name: str
 
-    def cars(self) -> Iterable[CarRecord]: ...
+    def cars(self) -> Iterable[CarResearch]: ...
 
 
 def get_provider(name: str) -> Provider:
