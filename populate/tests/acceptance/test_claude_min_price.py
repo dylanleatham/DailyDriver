@@ -1,0 +1,16 @@
+from datetime import date
+
+from claude_fakes import GOOD_DETAIL, FakeClaude, fixed_clock, model
+
+from dailydriver_populate.providers.claude_code import ClaudeCodeProvider
+
+
+def test_smallest_positive_price_kept() -> None:
+    detail = {**GOOD_DETAIL, "in_production": True, "new_price_usd": 1}
+    fake = FakeClaude({"Chevrolet": [model("Corvette")]}, {("Chevrolet", "Corvette"): detail})
+    cars = list(ClaudeCodeProvider(runner=fake, clock=fixed_clock(date(2027, 1, 15))).cars())
+    assert len(cars) == 1
+    car = cars[0]
+    assert car.new_price_usd == 1
+    assert car.price_as_of == date(2027, 1, 15)
+    assert car.price_source_url == GOOD_DETAIL["price_source_url"]
