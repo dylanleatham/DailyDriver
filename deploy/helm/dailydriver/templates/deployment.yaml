@@ -13,6 +13,7 @@ spec:
     metadata:
       labels:
         {{- include "app.selectorLabels" . | nindent 8 }}
+        app.kubernetes.io/component: app
     spec:
       securityContext:
         runAsNonRoot: true
