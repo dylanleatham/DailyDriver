@@ -6,7 +6,8 @@ export type Car = {
   photo_url: string;
 };
 export type Today = { state: "waiting" | "learned" | "empty"; car: Car | null };
-export type GarageCar = Car & { learned_at: string };
+export type GarageCar = Car & { learned_at: string; extra: boolean };
+export type Garage = { total_cars: number; cars: GarageCar[] };
 
 async function request<T>(url: string, init?: RequestInit): Promise<T> {
   const res = await fetch(url, init);
@@ -31,7 +32,17 @@ export function markLearned(carId: number): Promise<Today> {
   });
 }
 
-export async function getGarage(): Promise<GarageCar[]> {
-  const body = await request<{ cars: GarageCar[] }>("/api/garage");
-  return body.cars;
+export async function getGarage(): Promise<Garage> {
+  const body = await request<{ total_cars?: unknown; cars: GarageCar[] }>(
+    "/api/garage",
+  );
+  const cars = body.cars.map((c) => ({
+    ...c,
+    extra: typeof c.extra === "boolean" ? c.extra : false,
+  }));
+  const total = body.total_cars;
+  return {
+    total_cars: typeof total === "number" ? total : cars.length,
+    cars,
+  };
 }
