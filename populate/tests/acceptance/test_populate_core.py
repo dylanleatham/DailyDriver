@@ -2,7 +2,7 @@
 
 from collections.abc import Callable, Iterator
 from dataclasses import replace
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
 
@@ -45,9 +45,7 @@ def test_ac2_no_year_skipped(
 def test_ac3_no_photo_skipped(
     acc_rec: Rec, acc_populate: Populate, acc_query: Query, acc_files: Any
 ) -> None:
-    empty = PhotoFile(
-        data=b"", ext="png", source_url=None, credit=None, license=None
-    )
+    empty = PhotoFile(data=b"", ext="png", source_url=None, credit=None, license=None)
     res = acc_populate(
         [acc_rec("A", "One", photo=None), acc_rec("A", "Two", photo=empty)]
     )
@@ -64,9 +62,7 @@ def test_ac4_several_missing_fields_one_line(
         [acc_rec("A", "One", summary="", year_introduced=None, photo=None)]
     )
     lines = [ln for ln in res.out if ln.startswith("populate: skipped ")]
-    assert lines == [
-        "populate: skipped A One: missing photo, year introduced, summary"
-    ]
+    assert lines == ["populate: skipped A One: missing photo, year introduced, summary"]
     assert res.out[-1] == "populate: new=0 changed=0 unchanged=0 skipped=1"
 
 
@@ -94,9 +90,21 @@ def test_ac6_new_car_inserted(
         " FROM cars WHERE brand = 'Pontiac' AND name = 'GTO'"
     )
     assert len(rows) == 1
-    (slug, summary, year, kind, prod, price, as_of, src, key, psrc, cred, lic, facts) = (
-        rows[0]
-    )
+    (
+        slug,
+        summary,
+        year,
+        kind,
+        prod,
+        price,
+        as_of,
+        src,
+        key,
+        psrc,
+        cred,
+        lic,
+        facts,
+    ) = rows[0]
     assert slug == rec.slug
     assert summary == rec.summary
     assert year == rec.year_introduced
@@ -157,8 +165,8 @@ def test_ac10_history_untouched(
     acc_rec: Rec, acc_populate: Populate, acc_query: Query, acc_db_url: str
 ) -> None:
     cars = _seed_three(acc_rec, acc_populate)
-    t1 = datetime(2025, 3, 1, 12, 0, tzinfo=timezone.utc)
-    t2 = datetime(2025, 3, 2, 8, 30, tzinfo=timezone.utc)
+    t1 = datetime(2025, 3, 1, 12, 0, tzinfo=UTC)
+    t2 = datetime(2025, 3, 2, 8, 30, tzinfo=UTC)
     ids = [r[0] for r in acc_query("SELECT id FROM cars ORDER BY id")]
     with psycopg.connect(acc_db_url) as conn:
         conn.execute(
@@ -201,6 +209,13 @@ class AccRecordingConn:
         self._conn = conn
         self._log = log
 
+    def __enter__(self) -> AccRecordingConn:
+        self._conn.__enter__()
+        return self
+
+    def __exit__(self, *exc: Any) -> Any:
+        return self._conn.__exit__(*exc)
+
     def execute(self, sql: Any, *args: Any, **kw: Any) -> Any:
         self._log.append(sql if isinstance(sql, str) else str(sql))
         return self._conn.execute(sql, *args, **kw)
@@ -241,9 +256,7 @@ def test_ac12_only_cars_written(
     assert not any("delete" in s.lower() or "truncate" in s.lower() for s in log)
 
 
-def test_ac15_per_car_lines(
-    acc_rec: Rec, acc_populate: Populate
-) -> None:
+def test_ac15_per_car_lines(acc_rec: Rec, acc_populate: Populate) -> None:
     acc_populate([acc_rec("Chevrolet", "Corvette"), acc_rec("Ford", "Fairlane")])
     res = acc_populate(
         [
@@ -274,10 +287,10 @@ def test_ac16_totals_line_last(acc_rec: Rec, acc_populate: Populate) -> None:
     assert res.out[-1] == "populate: new=1 changed=1 unchanged=1 skipped=1"
 
 
-def test_ac17_all_skipped_still_reports(
-    acc_rec: Rec, acc_populate: Populate
-) -> None:
-    res = acc_populate([acc_rec("A", "One", summary=""), acc_rec("B", "Two", summary="")])
+def test_ac17_all_skipped_still_reports(acc_rec: Rec, acc_populate: Populate) -> None:
+    res = acc_populate(
+        [acc_rec("A", "One", summary=""), acc_rec("B", "Two", summary="")]
+    )
     assert res.code == 0
     assert res.out[:2] == [
         "populate: skipped A One: missing summary",

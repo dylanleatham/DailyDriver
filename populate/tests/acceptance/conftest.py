@@ -15,9 +15,7 @@ import pytest
 from dailydriver_populate import cli
 from dailydriver_populate.providers import CarRecord, PhotoFile
 
-ACC_MIGRATIONS = (
-    Path(__file__).resolve().parents[3] / "internal" / "db" / "migrations"
-)
+ACC_MIGRATIONS = Path(__file__).resolve().parents[3] / "internal" / "db" / "migrations"
 
 
 class AccListProvider:
