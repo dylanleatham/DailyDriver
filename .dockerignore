@@ -4,3 +4,8 @@ bin
 deploy
 docs
 *.md
+**/node_modules
+web/dist
+e2e
+populate
+**/.venv

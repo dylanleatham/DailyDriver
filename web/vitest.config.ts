@@ -1,8 +1,11 @@
+import react from "@vitejs/plugin-react";
 import { defineConfig } from "vitest/config";
 
 export default defineConfig({
+  plugins: [react()],
   test: {
-    include: ["test/**/*.test.ts"],
-    coverage: { provider: "v8", include: ["src/**/*.ts"] },
+    environment: "jsdom",
+    include: ["test/**/*.test.tsx"],
+    coverage: { provider: "v8", include: ["src/**/*.{ts,tsx}"] },
   },
 });

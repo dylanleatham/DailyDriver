@@ -1,10 +1,21 @@
 # End-to-end tests
 
 These tests drive the running app the way a user does, in a browser and over
-HTTP. They go in `tests/`, one file per part of the app, and there are none
-yet.
+HTTP. They go in `tests/`, one file per part of the app.
 
-Start the app, then:
+Start a fresh stack and load the fixture catalog (the test learns a car, so
+reset with `docker compose down -v` first):
+
+```sh
+docker compose up -d --wait
+docker compose run --rm populate --provider fixture
+```
+
+The stack must be fresh: with an empty garage Today shows a waiting car, and
+once every car is learned there is no "Got it" button to click. Wait for
+`docker compose up --wait` to report healthy before populating.
+
+Then:
 
 ```sh
 pnpm install --frozen-lockfile

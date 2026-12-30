@@ -13,9 +13,13 @@ spec:
     metadata:
       labels:
         {{- include "app.selectorLabels" . | nindent 8 }}
+        app.kubernetes.io/component: app
     spec:
       securityContext:
         runAsNonRoot: true
+        runAsUser: {{ .Values.runAsUser }}
+        runAsGroup: {{ .Values.runAsUser }}
+        fsGroup: {{ .Values.runAsUser }}
         seccompProfile:
           type: RuntimeDefault
       containers:
@@ -30,6 +34,15 @@ spec:
               value: {{ .Values.containerPort | quote }}
             - name: OTEL_SERVICE_NAME
               value: {{ .Chart.Name | quote }}
+            - name: DATABASE_URL
+              valueFrom:
+                secretKeyRef:
+                  name: {{ include "app.fullname" . }}-db
+                  key: DATABASE_URL
+            - name: PHOTO_DIR
+              value: /data/photos
+            - name: WEB_DIR
+              value: /web
             {{- with .Values.otel.endpoint }}
             - name: OTEL_EXPORTER_OTLP_ENDPOINT
               value: {{ . | quote }}
@@ -56,6 +69,11 @@ spec:
           volumeMounts:
             - name: tmp
               mountPath: /tmp
+            - name: photos
+              mountPath: /data/photos
       volumes:
         - name: tmp
           emptyDir: {}
+        - name: photos
+          persistentVolumeClaim:
+            claimName: {{ include "app.fullname" . }}-photos
