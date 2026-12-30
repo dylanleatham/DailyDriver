@@ -475,3 +475,46 @@ def test_missing_licence_skipped_db_exit0(
     with psycopg.connect(ps_db_url) as conn:
         assert conn.execute("SELECT count(*) FROM cars").fetchone() == (0,)
     assert list(tmp_path.iterdir()) == []
+
+
+PS_RIFF_BAD = {
+    "wav": b"RIFF" + b"\x10\x00\x00\x00" + b"WAVE" + b"wav-body-5",
+    "avi": b"RIFF" + b"\x10\x00\x00\x00" + b"AVI " + b"avi-body-6",
+    "no_riff": b"XXXX" + b"\x10\x00\x00\x00" + b"WEBP" + b"fake-body-7",
+    "riff_lower": b"riff" + b"\x10\x00\x00\x00" + b"WEBP" + b"fake-body-8",
+}
+
+
+def test_image_ext_webp_needs_riff_and_webp() -> None:
+    from dailydriver_populate.photos import image_ext
+
+    assert image_ext(PS_BODIES["webp"]) == "webp"
+    for body in PS_RIFF_BAD.values():
+        assert image_ext(body) is None
+
+
+def ps_riff_record(slug: str, kind: str) -> CarRecord:
+    rec = ps_record(slug, "webp")
+    photo = replace(rec.photo, data=PS_RIFF_BAD[kind], ext="webp")
+    return replace(rec, photo=photo)
+
+
+@pytest.mark.parametrize("kind", sorted(PS_RIFF_BAD))
+def test_riff_not_webp_skipped(kind: str, tmp_path: Path) -> None:
+    cat = PsCatalog()
+    client = PsClient()
+    good = ps_record("good", "webp")
+    report = cli.run(
+        PsProvider([ps_riff_record("bad", kind), good]),
+        cat,
+        BucketPhotoWriter("bkt", client),
+    )
+    assert report.skipped == 1 and report.new == 1
+    assert set(cat.rows) == {"good"}
+    assert list(client.objects) == [("bkt", cat.rows["good"][1])]
+    cat2 = PsCatalog()
+    r2 = cli.run(
+        PsProvider([ps_riff_record("bad", kind)]), cat2, DirPhotoWriter(tmp_path)
+    )
+    assert r2.skipped == 1 and not cat2.rows
+    assert list(tmp_path.iterdir()) == []
