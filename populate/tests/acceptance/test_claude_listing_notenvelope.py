@@ -1,15 +1,17 @@
 import re
 import subprocess
+from collections.abc import Callable
 from datetime import date
 
 import pytest
-
 from claude_fakes import BRANDS, envelope, fixed_clock
 
 from dailydriver_populate.providers.claude_code import ClaudeCodeProvider
 
 
-def _make_runner(buick_stdout: str):
+def _make_runner(
+    buick_stdout: str,
+) -> Callable[[list[str], float], subprocess.CompletedProcess[str]]:
     def runner(argv: list[str], timeout: float) -> subprocess.CompletedProcess[str]:
         prompt = argv[2]
         brand = next(b for b in BRANDS if re.search(rf"\b{b}\b", prompt))
@@ -32,5 +34,6 @@ def test_listing_not_envelope_warns_and_yields_nothing(
     assert cars == []
     assert (
         captured.err
-        == "populate: warning: listing failed for Buick: output is not a claude envelope\n"
+        == "populate: warning: listing failed for Buick: output is not a claude "
+        "envelope\n"
     )

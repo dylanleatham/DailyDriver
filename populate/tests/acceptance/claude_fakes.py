@@ -3,10 +3,21 @@
 import json
 import re
 import subprocess
+from collections.abc import Callable
 from datetime import date
 from typing import Any
 
-BRANDS = ("Chevrolet", "GMC", "Cadillac", "Buick", "Pontiac", "Oldsmobile", "Saturn", "Hummer", "Geo")
+BRANDS = (
+    "Chevrolet",
+    "GMC",
+    "Cadillac",
+    "Buick",
+    "Pontiac",
+    "Oldsmobile",
+    "Saturn",
+    "Hummer",
+    "Geo",
+)
 
 GOOD_DETAIL: dict[str, Any] = {
     "summary": "A summary.",
@@ -25,25 +36,34 @@ def envelope(result: Any) -> str:
     return json.dumps({"type": "result", "is_error": False, "result": text})
 
 
-def fixed_clock(day: date):
+def fixed_clock(day: date) -> Callable[[], date]:
     return lambda: day
 
 
-def model(name: str, category: str = "production", us_market: bool = True) -> dict[str, Any]:
+def model(
+    name: str, category: str = "production", us_market: bool = True
+) -> dict[str, Any]:
     return {"name": name, "category": category, "us_market": us_market}
 
 
 class FakeClaude:
-    """Runner fake. listings: brand -> list of model dicts. details: (brand, name) -> dict,
-    a ready CompletedProcess, or a raw stdout str; unlisted models get GOOD_DETAIL.
-    A prompt naming a listed model is a detail call, any other is a listing call."""
+    """Runner fake. listings: brand -> list of model dicts. details: (brand, name)
+    -> dict, a ready CompletedProcess, or a raw stdout str; unlisted models get
+    GOOD_DETAIL. A prompt naming a listed model is a detail call, any other is a
+    listing call."""
 
-    def __init__(self, listings=None, details=None):
-        self.listings = listings or {}
-        self.details = details or {}
+    def __init__(
+        self,
+        listings: dict[str, list[dict[str, Any]]] | None = None,
+        details: dict[tuple[str, str], Any] | None = None,
+    ) -> None:
+        self.listings: dict[str, list[dict[str, Any]]] = listings or {}
+        self.details: dict[tuple[str, str], Any] = details or {}
         self.calls: list[list[str]] = []
 
-    def __call__(self, argv: list[str], timeout: float) -> subprocess.CompletedProcess[str]:
+    def __call__(
+        self, argv: list[str], timeout: float
+    ) -> subprocess.CompletedProcess[str]:
         self.calls.append(list(argv))
         prompt = argv[2]
         brand = next(b for b in BRANDS if re.search(rf"\b{b}\b", prompt))

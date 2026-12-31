@@ -1,3 +1,5 @@
+from typing import Any
+
 import pytest
 from claude_fakes import GOOD_DETAIL, FakeClaude, model
 
@@ -7,11 +9,13 @@ _MISSING = object()
 
 
 @pytest.mark.parametrize("value", [_MISSING, None, 5])
-def test_bad_summary_gives_empty_string(value) -> None:
+def test_bad_summary_gives_empty_string(value: Any) -> None:
     detail = {k: v for k, v in GOOD_DETAIL.items() if k != "summary"}
     if value is not _MISSING:
         detail["summary"] = value
-    fake = FakeClaude({"Chevrolet": [model("Corvette")]}, {("Chevrolet", "Corvette"): detail})
+    fake = FakeClaude(
+        {"Chevrolet": [model("Corvette")]}, {("Chevrolet", "Corvette"): detail}
+    )
     cars = list(ClaudeCodeProvider(runner=fake).cars())
     assert len(cars) == 1
     car = cars[0]

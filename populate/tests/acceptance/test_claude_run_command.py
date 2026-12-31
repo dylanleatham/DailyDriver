@@ -7,7 +7,7 @@ import pytest
 from dailydriver_populate.providers import claude_code
 
 
-def test_run_command_returns_text_output_without_raising():
+def test_run_command_returns_text_output_without_raising() -> None:
     argv = [
         sys.executable,
         "-c",
@@ -22,7 +22,7 @@ def test_run_command_returns_text_output_without_raising():
     assert result.stderr == "err"
 
 
-def test_run_command_enforces_timeout():
+def test_run_command_enforces_timeout() -> None:
     argv = [sys.executable, "-c", "import time; time.sleep(30)"]
     start = time.monotonic()
     with pytest.raises(subprocess.TimeoutExpired):

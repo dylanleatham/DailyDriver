@@ -1,20 +1,27 @@
 import json
+from collections.abc import Callable
 from datetime import date
+from typing import Any
 
 from claude_fakes import BRANDS, GOOD_DETAIL, FakeClaude, envelope, fixed_clock, model
 
-from dailydriver_populate.providers import get_provider
+from dailydriver_populate.providers import CarRecord, get_provider
 from dailydriver_populate.providers.claude_code import ClaudeCodeProvider, slugify
 from dailydriver_populate.providers.fixture import FixtureProvider
 
 DAY = date(2027, 1, 15)
 
 
-def _cars(fake, clock=None):
+def _cars(fake: FakeClaude, clock: Callable[[], date] | None = None) -> list[CarRecord]:
     return list(ClaudeCodeProvider(runner=fake, clock=clock or fixed_clock(DAY)).cars())
 
 
-def _one(detail, brand="Chevrolet", name="Corvette", clock=None):
+def _one(
+    detail: Any,
+    brand: str = "Chevrolet",
+    name: str = "Corvette",
+    clock: Callable[[], date] | None = None,
+) -> CarRecord:
     fake = FakeClaude({brand: [model(name)]}, {(brand, name): detail})
     cars = _cars(fake, clock)
     assert len(cars) == 1
@@ -53,7 +60,11 @@ def test_one_listing_per_brand() -> None:
 
 
 def test_concept_commercial_excluded() -> None:
-    models = [model("Corvette"), model("Mako Shark", "concept"), model("Express", "commercial")]
+    models = [
+        model("Corvette"),
+        model("Mako Shark", "concept"),
+        model("Express", "commercial"),
+    ]
     fake = FakeClaude({"Chevrolet": models})
     assert [c.name for c in _cars(fake)] == ["Corvette"]
     assert not any("Mako Shark" in p or "Express" in p for p in fake.prompts())
@@ -77,15 +88,27 @@ def test_detail_fields() -> None:
     }
     c = _one(detail)
     assert (c.brand, c.name, c.slug) == ("Chevrolet", "Corvette", "chevrolet-corvette")
-    assert (c.summary, c.year_introduced, c.kind, c.in_production) == ("S", 1953, "Sports car", True)
+    assert (c.summary, c.year_introduced, c.kind, c.in_production) == (
+        "S",
+        1953,
+        "Sports car",
+        True,
+    )
     assert c.new_price_usd == 68300
     assert c.price_source_url == "https://www.chevrolet.com/performance/corvette"
     assert c.fact_sources == ["https://en.wikipedia.org/wiki/Chevrolet_Corvette"]
 
 
 def test_fact_sources_filtered() -> None:
-    src = ["https://a.example/x", "not a url", "ftp://b.example/y", "https://a.example/x"]
-    assert _one({**GOOD_DETAIL, "fact_sources": src}).fact_sources == ["https://a.example/x"]
+    src = [
+        "https://a.example/x",
+        "not a url",
+        "ftp://b.example/y",
+        "https://a.example/x",
+    ]
+    assert _one({**GOOD_DETAIL, "fact_sources": src}).fact_sources == [
+        "https://a.example/x"
+    ]
 
 
 def test_price_needs_source() -> None:
@@ -93,7 +116,11 @@ def test_price_needs_source() -> None:
     bad = {**GOOD_DETAIL, "price_source_url": "not a url"}
     for detail in (missing, bad):
         c = _one(detail)
-        assert (c.new_price_usd, c.price_as_of, c.price_source_url) == (None, None, None)
+        assert (c.new_price_usd, c.price_as_of, c.price_source_url) == (
+            None,
+            None,
+            None,
+        )
         assert c.summary == GOOD_DETAIL["summary"]
         assert c.year_introduced == GOOD_DETAIL["year_introduced"]
         assert c.kind == GOOD_DETAIL["kind"]
@@ -119,7 +146,10 @@ def test_slug_stable() -> None:
         "Silverado 1500": "chevrolet-silverado-1500",
         "El Camino": "chevrolet-el-camino",
     }
-    a, b = ClaudeCodeProvider(runner=FakeClaude()), ClaudeCodeProvider(runner=FakeClaude())
+    a, b = (
+        ClaudeCodeProvider(runner=FakeClaude()),
+        ClaudeCodeProvider(runner=FakeClaude()),
+    )
     for name, slug in expected.items():
         assert a.slug("Chevrolet", name) == slug
         assert b.slug("Chevrolet", name) == slug

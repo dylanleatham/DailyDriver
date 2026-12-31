@@ -5,7 +5,9 @@ from dailydriver_populate.providers.claude_code import ClaudeCodeProvider
 
 
 def test_photo_for_result_attached_with_brand_and_name() -> None:
-    photo = PhotoFile(data=b"img", ext="jpg", source_url=None, credit=None, license=None)
+    photo = PhotoFile(
+        data=b"img", ext="jpg", source_url=None, credit=None, license=None
+    )
     calls: list[tuple[str, str]] = []
 
     def photo_for(brand: str, name: str) -> PhotoFile:
