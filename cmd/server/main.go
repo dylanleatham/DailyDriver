@@ -17,6 +17,7 @@ import (
 	"sync/atomic"
 	"syscall"
 	"time"
+	_ "time/tzdata" // the distroless image has no zoneinfo
 
 	"github.com/dylanleatham/DailyDriver/internal/catalog"
 	"github.com/dylanleatham/DailyDriver/internal/db"
@@ -34,6 +35,9 @@ var version = "dev"
 
 // shutdownTimeout is how long in-flight requests get to finish on shutdown.
 const shutdownTimeout = 10 * time.Second
+
+// zone is the time zone that defines the day boundary.
+var zone = catalog.Zone
 
 // migrateRetry is how long the background migrator waits between attempts.
 const migrateRetry = 2 * time.Second
@@ -102,6 +106,10 @@ func healthcheck(ctx context.Context, url string) error {
 // run listens on addr at once, applies the migrations in the background and
 // serves until ctx is done.
 func run(ctx context.Context, addr string) error {
+	loc, err := catalog.LoadZone(zone)
+	if err != nil {
+		return err
+	}
 	databaseURL := os.Getenv("DATABASE_URL")
 	if databaseURL == "" {
 		return errors.New("DATABASE_URL is not set")
@@ -123,18 +131,22 @@ func run(ctx context.Context, addr string) error {
 	defer cancel()
 	go migrateUntilDone(mctx, pool, &migrated, migrateRetry)
 
-	return serve(ctx, ln, appConfig(pool, &migrated))
+	return serve(ctx, ln, appConfig(pool, &migrated, loc))
 }
 
 // appConfig wires the catalog store, the photo store and the web directory.
-func appConfig(pool *pgxpool.Pool, migrated *atomic.Bool) server.Config {
+func appConfig(pool *pgxpool.Pool, migrated *atomic.Bool, loc *time.Location) server.Config {
 	return server.Config{
 		Service: service,
 		Version: version,
 		WebDir:  cmp.Or(os.Getenv("WEB_DIR"), "/web"),
-		Store:   catalog.NewPostgres(pool),
-		Photos:  photos.NewDirStore(cmp.Or(os.Getenv("PHOTO_DIR"), "/data/photos")),
-		Ready:   readiness(pool, migrated),
+		Store: catalog.NewPostgres(pool,
+			catalog.WithClock(catalog.SystemClock{}),
+			catalog.WithRand(catalog.NewRand()),
+			catalog.WithLocation(loc),
+		),
+		Photos: photos.NewDirStore(cmp.Or(os.Getenv("PHOTO_DIR"), "/data/photos")),
+		Ready:  readiness(pool, migrated),
 	}
 }
 

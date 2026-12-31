@@ -23,7 +23,7 @@ const unreachableDB = "postgres://u:p@127.0.0.1:1/x?sslmode=disable&connect_time
 func TestAppConfigWiresStores(t *testing.T) {
 	t.Setenv("PHOTO_DIR", t.TempDir())
 	var migrated atomic.Bool
-	cfg := appConfig(nil, &migrated)
+	cfg := appConfig(nil, &migrated, time.UTC)
 	if cfg.Store == nil {
 		t.Error("Store is not wired")
 	}
@@ -205,5 +205,15 @@ func TestMigrateUntilDoneUnreachable(t *testing.T) {
 	defer pcancel()
 	if err := check(pctx); err == nil {
 		t.Error("readiness with an unreachable database returned nil")
+	}
+}
+
+func TestRunRejectsUnknownZone(t *testing.T) {
+	old := zone
+	zone = "Mars/Olympus"
+	t.Cleanup(func() { zone = old })
+	err := run(context.Background(), "127.0.0.1:0")
+	if err == nil || !strings.Contains(err.Error(), "Mars/Olympus") {
+		t.Fatalf("run err = %v, want one naming the zone", err)
 	}
 }
