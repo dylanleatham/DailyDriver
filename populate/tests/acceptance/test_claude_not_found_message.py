@@ -2,10 +2,12 @@ import subprocess
 from datetime import date
 
 import pytest
-
 from claude_fakes import FakeClaude, fixed_clock, model
 
-from dailydriver_populate.providers.claude_code import ClaudeCodeProvider, ClaudeNotFoundError
+from dailydriver_populate.providers.claude_code import (
+    ClaudeCodeProvider,
+    ClaudeNotFoundError,
+)
 
 MESSAGE = "claude command not found: install Claude Code and sign in"
 
@@ -36,7 +38,9 @@ def test_not_found_message_exact_on_detail() -> None:
     assert str(excinfo.value) == MESSAGE
 
 
-def test_not_found_is_an_exception_with_no_stderr_warning(capsys: pytest.CaptureFixture[str]) -> None:
+def test_not_found_is_an_exception_with_no_stderr_warning(
+    capsys: pytest.CaptureFixture[str],
+) -> None:
     provider = ClaudeCodeProvider(runner=_missing, clock=fixed_clock(date(2027, 1, 15)))
     with pytest.raises(Exception) as excinfo:
         list(provider.cars())

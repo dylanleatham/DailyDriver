@@ -1,9 +1,9 @@
 import re
 import subprocess
 from datetime import date
+from typing import Any
 
 import pytest
-
 from claude_fakes import BRANDS, envelope, fixed_clock
 
 from dailydriver_populate.providers.claude_code import ClaudeCodeProvider
@@ -11,7 +11,7 @@ from dailydriver_populate.providers.claude_code import ClaudeCodeProvider
 
 @pytest.mark.parametrize("answer", [{}, {"models": "x"}])
 def test_listing_without_models_list_warns_and_yields_nothing(
-    answer: dict, capsys: pytest.CaptureFixture[str]
+    answer: dict[str, Any], capsys: pytest.CaptureFixture[str]
 ) -> None:
     def runner(argv: list[str], timeout: float) -> subprocess.CompletedProcess[str]:
         prompt = argv[2]
@@ -24,5 +24,7 @@ def test_listing_without_models_list_warns_and_yields_nothing(
     cars = list(provider.cars())
     captured = capsys.readouterr()
     assert cars == []
-    assert captured.err == "populate: warning: listing failed for Buick: no models list\n"
+    assert (
+        captured.err == "populate: warning: listing failed for Buick: no models list\n"
+    )
     assert captured.out == ""

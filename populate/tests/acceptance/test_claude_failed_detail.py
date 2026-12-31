@@ -9,7 +9,9 @@ from dailydriver_populate.providers.claude_code import ClaudeCodeProvider
 def test_failed_detail_placeholder() -> None:
     failed = subprocess.CompletedProcess(["claude"], 1, "", "boom")
     fake = FakeClaude({"Buick": [model("Regal")]}, {("Buick", "Regal"): failed})
-    cars = list(ClaudeCodeProvider(runner=fake, clock=fixed_clock(date(2027, 1, 15))).cars())
+    cars = list(
+        ClaudeCodeProvider(runner=fake, clock=fixed_clock(date(2027, 1, 15))).cars()
+    )
     assert len(cars) == 1
     c = cars[0]
     assert c.slug == "buick-regal"

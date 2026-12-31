@@ -4,7 +4,6 @@ import subprocess
 from datetime import date
 
 import pytest
-
 from claude_fakes import BRANDS, GOOD_DETAIL, FakeClaude, envelope, fixed_clock, model
 
 from dailydriver_populate.providers.claude_code import ClaudeCodeProvider
