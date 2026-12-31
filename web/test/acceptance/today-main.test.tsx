@@ -1,5 +1,11 @@
 // @vitest-environment jsdom
-import { cleanup, render, screen, waitFor, within } from "@testing-library/react";
+import {
+  cleanup,
+  render,
+  screen,
+  waitFor,
+  within,
+} from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { createElement } from "react";
 import { afterEach, expect, test, vi } from "vitest";
@@ -30,7 +36,9 @@ function tmJson(body: unknown, status = 200): Response {
   });
 }
 
-function tmStubFetch(handler: (method: string, url: string) => Promise<Response>) {
+function tmStubFetch(
+  handler: (method: string, url: string) => Promise<Response>,
+) {
   const fn = vi.fn((input: RequestInfo | URL, init?: RequestInit) =>
     handler((init?.method ?? "GET").toUpperCase(), String(input)),
   );
@@ -68,7 +76,9 @@ test("mainfacts", async () => {
   expect(tmField("summary")?.textContent).toBe(tmCar.summary);
   expect(tmField("credit")?.textContent).toContain("Jane Doe");
 
-  const button = screen.getByRole("button", { name: "Got it" }) as HTMLButtonElement;
+  const button = screen.getByRole("button", {
+    name: "Got it",
+  }) as HTMLButtonElement;
   expect(button.disabled).toBe(false);
   // Nothing but Got it is a button: no reveal control.
   expect(screen.getAllByRole("button")).toHaveLength(1);
@@ -112,7 +122,9 @@ function tmRuleValue(selector: string, prop: string): string | null {
       if (rule.selectorText?.replace(/\s+/g, " ").trim() !== selector) continue;
       const v = rule.style.getPropertyValue(prop);
       if (v) return v.trim();
-      const m = new RegExp(`(?:^|[;{\\s])${prop}\\s*:\\s*([^;}]+)`).exec(rule.cssText);
+      const m = new RegExp(`(?:^|[;{\\s])${prop}\\s*:\\s*([^;}]+)`).exec(
+        rule.cssText,
+      );
       if (m) return m[1]!.trim();
     }
   }
@@ -126,7 +138,9 @@ test("photowindow", async () => {
 
   const windowEl = tmField("photo-window") as HTMLElement;
   expect(windowEl.classList.contains("photo-window")).toBe(true);
-  expect(tmRuleValue(".photo-window", "aspect-ratio")?.replace(/\s+/g, "")).toBe("3/2");
+  expect(
+    tmRuleValue(".photo-window", "aspect-ratio")?.replace(/\s+/g, ""),
+  ).toBe("3/2");
   expect(tmRuleValue(".photo-window img", "object-fit")).toBe("contain");
 
   const img = windowEl.querySelector("img") as HTMLImageElement;
@@ -142,7 +156,7 @@ test("photowindow", async () => {
     for (const sheet of Array.from(document.styleSheets)) {
       for (const rule of Array.from(sheet.cssRules) as CSSStyleRule[]) {
         if (!rule.selectorText) continue;
-        let matches = false;
+        let matches: boolean;
         try {
           matches = el.matches(rule.selectorText);
         } catch {
@@ -183,7 +197,9 @@ test("loadingmount", async () => {
   expect(mount).not.toBeNull();
   const windowBefore = mount.querySelector(".photo-window") as HTMLElement;
   expect(windowBefore).not.toBeNull();
-  expect(tmRuleValue(".photo-window", "aspect-ratio")?.replace(/\s+/g, "")).toBe("3/2");
+  expect(
+    tmRuleValue(".photo-window", "aspect-ratio")?.replace(/\s+/g, ""),
+  ).toBe("3/2");
   expect(windowBefore.textContent).toContain(LOADING);
 
   release(tmJson({ state: "waiting", car: tmCar }));
@@ -221,10 +237,14 @@ test("gotitfails", async () => {
 
   const alert = await screen.findByRole("alert");
   expect(alert.textContent).toContain(GOT_IT_ERROR);
-  expect(screen.getByRole("heading", { level: 1 }).textContent).toBe(tmCar.name);
+  expect(screen.getByRole("heading", { level: 1 }).textContent).toBe(
+    tmCar.name,
+  );
   expect(document.querySelector(".slide-mount img")).not.toBeNull();
   expect(screen.queryByText("Parked in your garage.")).toBeNull();
-  const again = (await screen.findByRole("button", { name: "Got it" })) as HTMLButtonElement;
+  const again = (await screen.findByRole("button", {
+    name: "Got it",
+  })) as HTMLButtonElement;
   await waitFor(() => expect(again.disabled).toBe(false));
 
   await user.click(again);
