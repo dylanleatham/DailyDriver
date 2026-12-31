@@ -173,6 +173,8 @@ func mountAPI(mux *http.ServeMux, cfg Config) {
 		writeJSON(w, http.StatusOK, out)
 	}))
 
+	mux.HandleFunc("GET /api/cars/{id}", guard(carDetailHandler(store)))
+
 	mux.HandleFunc("/api/", func(w http.ResponseWriter, _ *http.Request) {
 		writeError(w, http.StatusNotFound, "not_found", "no such API route")
 	})
