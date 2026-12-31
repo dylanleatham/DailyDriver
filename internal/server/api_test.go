@@ -65,7 +65,7 @@ func TestAPI(t *testing.T) {
 		{"learned no waiting", &fakeStore{err: catalog.ErrNoWaitingCar}, "POST", "/api/today/learned", `{"car_id":7}`, 409, `"no_waiting_car"`},
 		{"learned not waiting", &fakeStore{err: catalog.ErrNotWaitingCar}, "POST", "/api/today/learned", `{"car_id":7}`, 409, `"not_waiting_car"`},
 		{"learned error", &fakeStore{err: errors.New("db")}, "POST", "/api/today/learned", `{"car_id":7}`, 500, `"internal"`},
-		{"garage empty", &fakeStore{}, "GET", "/api/garage", "", 200, `{"cars":[]}`},
+		{"garage empty", &fakeStore{}, "GET", "/api/garage", "", 200, `{"cars":[],"brands":[],"learned_count":0,"catalog_count":0,"first_learned_at":null}`},
 		{"garage", &fakeStore{garage: []catalog.LearnedCar{{Car: *testCar, LearnedAt: learnedAt}}}, "GET", "/api/garage", "", 200,
 			`"learned_at":"2026-12-24T19:07:20.661Z"`},
 		{"garage error", &fakeStore{err: errors.New("db")}, "GET", "/api/garage", "", 500, `"internal"`},
@@ -103,5 +103,79 @@ func TestNilStore(t *testing.T) {
 	resp, body := do(t, New(Config{Service: "t"}), "GET", "/api/today", "")
 	if resp.StatusCode != 503 || !strings.Contains(body, `"internal"`) {
 		t.Errorf("got %d %s", resp.StatusCode, body)
+	}
+}
+
+type browserStore struct {
+	fakeStore
+	count int
+	err   error
+}
+
+func (b *browserStore) CatalogCount(context.Context) (int, error) { return b.count, b.err }
+
+func garageFixture() []catalog.LearnedCar {
+	t0 := time.Date(2026, 12, 1, 8, 0, 0, 0, time.UTC)
+	mk := func(id int64, name, brand string, year, day int, extra bool) catalog.LearnedCar {
+		return catalog.LearnedCar{
+			Car:       catalog.Car{ID: id, Name: name, Brand: brand, YearIntroduced: year, PhotoKey: "k.png"},
+			LearnedAt: t0.AddDate(0, 0, day), IsExtra: extra,
+		}
+	}
+	return []catalog.LearnedCar{
+		mk(3, "Zeta", "Bb", 2000, 2, true),
+		mk(2, "alpha", "Aa", 1990, 1, false),
+		mk(1, "Mid", "Bb", 1980, 0, false),
+	}
+}
+
+func garageGet(t *testing.T, st catalog.Store, query string) (int, string) {
+	t.Helper()
+	resp, body := do(t, New(Config{Service: "t", Store: st}), "GET", "/api/garage"+query, "")
+	return resp.StatusCode, body
+}
+
+func TestGarageParams(t *testing.T) {
+	st := &browserStore{fakeStore: fakeStore{garage: garageFixture()}, count: 50}
+	tests := []struct{ name, query, want string }{
+		{"default recent", "", `"cars":[{"id":3,`},
+		{"empty sort", "?sort=", `"cars":[{"id":3,`},
+		{"oldest", "?sort=oldest", `"cars":[{"id":1,`},
+		{"az", "?sort=az", `"cars":[{"id":2,`},
+		{"brand filter", "?brand=Aa", `"cars":[{"id":2,"name":"alpha","brand":"Aa","year_introduced":1990,"photo_url":"/photos/k.png","learned_at":"2026-12-02T08:00:00Z","is_extra":false}],"brands":["Aa","Bb"],"learned_count":3,"catalog_count":50,"first_learned_at":"2026-12-01T08:00:00Z"}`},
+		{"unknown brand", "?brand=Nope", `"cars":[],"brands":["Aa","Bb"],"learned_count":3`},
+		{"extra flag", "?brand=Bb", `"is_extra":true`},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			code, body := garageGet(t, st, tt.query)
+			if code != 200 || !strings.Contains(body, tt.want) {
+				t.Errorf("got %d %s, want it to contain %s", code, body, tt.want)
+			}
+		})
+	}
+}
+
+func TestGarageBadSort(t *testing.T) {
+	for _, q := range []string{"?sort=newest", "?sort=AZ", "?sort=Recent"} {
+		code, body := garageGet(t, &fakeStore{}, q)
+		want := `{"error":{"code":"bad_request","message":"sort must be one of recent, oldest, az"}}` + "\n"
+		if code != 400 || body != want {
+			t.Errorf("%s: got %d %q", q, code, body)
+		}
+	}
+}
+
+func TestGarageWithoutBrowser(t *testing.T) {
+	code, body := garageGet(t, &fakeStore{garage: garageFixture()}, "?brand=Aa")
+	if code != 200 || !strings.Contains(body, `"learned_count":3,"catalog_count":3`) {
+		t.Errorf("got %d %s", code, body)
+	}
+}
+
+func TestGarageBrowserError(t *testing.T) {
+	code, body := garageGet(t, &browserStore{err: errors.New("db")}, "")
+	if code != 500 || !strings.Contains(body, `"internal"`) {
+		t.Errorf("got %d %s", code, body)
 	}
 }

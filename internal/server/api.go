@@ -25,6 +25,15 @@ type carJSON struct {
 type garageCarJSON struct {
 	carJSON
 	LearnedAt string `json:"learned_at"`
+	IsExtra   bool   `json:"is_extra"`
+}
+
+type garageJSON struct {
+	Cars           []garageCarJSON `json:"cars"`
+	Brands         []string        `json:"brands"`
+	LearnedCount   int             `json:"learned_count"`
+	CatalogCount   int             `json:"catalog_count"`
+	FirstLearnedAt *string         `json:"first_learned_at"`
 }
 
 type todayJSON struct {
@@ -125,21 +134,43 @@ func mountAPI(mux *http.ServeMux, cfg Config) {
 	}))
 
 	mux.HandleFunc("GET /api/garage", guard(func(w http.ResponseWriter, r *http.Request) {
+		q := r.URL.Query()
+		sort, err := catalog.ParseSort(q.Get("sort"))
+		if err != nil {
+			writeError(w, http.StatusBadRequest, "bad_request", "sort must be one of recent, oldest, az")
+			return
+		}
 		cars, err := store.Garage(r.Context())
 		if err != nil {
 			internalError(w, r, err)
 			return
 		}
-		out := make([]garageCarJSON, 0, len(cars))
-		for _, c := range cars {
-			out = append(out, garageCarJSON{
+		catalogCount := len(cars)
+		if b, ok := store.(catalog.Browser); ok {
+			if catalogCount, err = b.CatalogCount(r.Context()); err != nil {
+				internalError(w, r, err)
+				return
+			}
+		}
+		view := catalog.BuildGarage(cars, catalog.GarageQuery{Brand: q.Get("brand"), Sort: sort}, catalogCount)
+		out := garageJSON{
+			Cars:         make([]garageCarJSON, 0, len(view.Cars)),
+			Brands:       append([]string{}, view.Brands...),
+			LearnedCount: view.LearnedCount,
+			CatalogCount: view.CatalogCount,
+		}
+		for _, c := range view.Cars {
+			out.Cars = append(out.Cars, garageCarJSON{
 				carJSON:   toCar(c.Car),
 				LearnedAt: c.LearnedAt.UTC().Format(time.RFC3339Nano),
+				IsExtra:   c.IsExtra,
 			})
 		}
-		writeJSON(w, http.StatusOK, struct {
-			Cars []garageCarJSON `json:"cars"`
-		}{out})
+		if view.FirstLearnedAt != nil {
+			f := view.FirstLearnedAt.UTC().Format(time.RFC3339Nano)
+			out.FirstLearnedAt = &f
+		}
+		writeJSON(w, http.StatusOK, out)
 	}))
 
 	mux.HandleFunc("/api/", func(w http.ResponseWriter, _ *http.Request) {
