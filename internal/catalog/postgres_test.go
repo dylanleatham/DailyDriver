@@ -232,3 +232,42 @@ func TestStoreErrors(t *testing.T) {
 		})
 	}
 }
+
+func TestCarRecord(t *testing.T) {
+	pool := dbtest.New(t)
+	seed(t, pool, 4)
+	s := catalog.NewPostgres(pool)
+	ctx := context.Background()
+	if _, err := s.Car(ctx, 1); !errors.Is(err, catalog.ErrNotFound) {
+		t.Fatalf("unlearned err = %v", err)
+	}
+	if _, err := s.Car(ctx, 99); !errors.Is(err, catalog.ErrNotFound) {
+		t.Fatalf("unknown err = %v", err)
+	}
+	if _, err := pool.Exec(ctx, `UPDATE cars SET new_price_usd = 500, price_as_of = '2026-12-01',
+		photo_credit = 'Jane', fact_sources = '["https://a","https://b"]' WHERE id = 2`); err != nil {
+		t.Fatal(err)
+	}
+	// Car 3 and 2 tie on learned_at: car_id breaks the tie. Car 4 stays unlearned.
+	if _, err := pool.Exec(ctx, `INSERT INTO learned_cars (car_id, learned_at) VALUES
+		(3, '2026-01-02T00:00:00Z'), (2, '2026-01-02T00:00:00Z'), (1, '2026-01-01T00:00:00Z')`); err != nil {
+		t.Fatal(err)
+	}
+	r, err := s.Car(ctx, 2)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if r.Number != 2 || r.NewerID == nil || *r.NewerID != 3 || r.OlderID == nil || *r.OlderID != 1 {
+		t.Fatalf("neighbours = %+v", r)
+	}
+	if r.NewPriceUSD == nil || *r.NewPriceUSD != 500 || r.PriceAsOf == nil || r.PriceAsOf.Format("2006-01-02") != "2026-12-01" ||
+		r.PhotoCredit == nil || *r.PhotoCredit != "Jane" || r.PhotoLicense != nil || len(r.FactSources) != 2 || r.Kind != "k" {
+		t.Fatalf("record = %+v", r)
+	}
+	first, _ := s.Car(ctx, 1)
+	last, _ := s.Car(ctx, 3)
+	if first.Number != 1 || first.OlderID != nil || first.NewerID == nil || *first.NewerID != 2 ||
+		last.Number != 3 || last.NewerID != nil || last.FactSources == nil || len(last.FactSources) != 0 {
+		t.Fatalf("first = %+v last = %+v", first, last)
+	}
+}

@@ -48,8 +48,32 @@ var (
 	ErrNotWaitingCar = errors.New("catalog: car is not the waiting car")
 )
 
+// CarRecord is a learned car's full record as Car detail shows it.
+type CarRecord struct {
+	Car
+	Summary        string
+	Kind           string
+	InProduction   bool
+	NewPriceUSD    *int
+	PriceAsOf      *time.Time
+	PriceSourceURL *string
+	PhotoSourceURL *string
+	PhotoCredit    *string
+	PhotoLicense   *string
+	FactSources    []string
+	LearnedAt      time.Time
+	// Number is the 1-based position by (learned_at, car_id) ascending.
+	Number  int
+	NewerID *int64
+	OlderID *int64
+}
+
+// ErrNotFound means the car does not exist or is not learned.
+var ErrNotFound = errors.New("catalog: car not found")
+
 // Store is the catalog the API reads and writes.
 type Store interface {
+	Car(ctx context.Context, id int64) (CarRecord, error)
 	Today(ctx context.Context) (Today, error)
 	MarkLearned(ctx context.Context, carID int64) (Today, error)
 	Garage(ctx context.Context) ([]LearnedCar, error)

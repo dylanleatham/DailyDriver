@@ -6,6 +6,8 @@ import (
 	"log/slog"
 	"net/http"
 	"net/url"
+	"regexp"
+	"strconv"
 	"time"
 
 	"github.com/dylanleatham/DailyDriver/internal/catalog"
@@ -58,6 +60,56 @@ func toCar(c catalog.Car) carJSON {
 		YearIntroduced: c.YearIntroduced,
 		PhotoURL:       "/photos/" + url.PathEscape(c.PhotoKey),
 	}
+}
+
+type carRecordJSON struct {
+	carJSON
+	Kind           string   `json:"kind"`
+	Summary        string   `json:"summary"`
+	LearnedAt      string   `json:"learned_at"`
+	Number         int      `json:"number"`
+	InProduction   bool     `json:"in_production"`
+	NewPriceUSD    *int     `json:"new_price_usd"`
+	PriceAsOf      *string  `json:"price_as_of"`
+	PriceSourceURL *string  `json:"price_source_url"`
+	FactSources    []string `json:"fact_sources"`
+	PhotoSourceURL *string  `json:"photo_source_url"`
+	PhotoCredit    *string  `json:"photo_credit"`
+	PhotoLicense   *string  `json:"photo_license"`
+}
+
+type carDetailJSON struct {
+	Car     carRecordJSON `json:"car"`
+	NewerID *int64        `json:"newer_id"`
+	OlderID *int64        `json:"older_id"`
+}
+
+var carIDPattern = regexp.MustCompile(`^[1-9][0-9]{0,18}$`)
+
+func toCarDetail(r catalog.CarRecord) carDetailJSON {
+	sources := r.FactSources
+	if sources == nil {
+		sources = []string{}
+	}
+	out := carRecordJSON{
+		carJSON:        toCar(r.Car),
+		Kind:           r.Kind,
+		Summary:        r.Summary,
+		LearnedAt:      r.LearnedAt.UTC().Format(time.RFC3339Nano),
+		Number:         r.Number,
+		InProduction:   r.InProduction,
+		NewPriceUSD:    r.NewPriceUSD,
+		PriceSourceURL: r.PriceSourceURL,
+		FactSources:    sources,
+		PhotoSourceURL: r.PhotoSourceURL,
+		PhotoCredit:    r.PhotoCredit,
+		PhotoLicense:   r.PhotoLicense,
+	}
+	if r.PriceAsOf != nil {
+		d := r.PriceAsOf.UTC().Format("2006-01-02")
+		out.PriceAsOf = &d
+	}
+	return carDetailJSON{Car: out, NewerID: r.NewerID, OlderID: r.OlderID}
 }
 
 func toToday(t catalog.Today) todayJSON {
@@ -171,6 +223,29 @@ func mountAPI(mux *http.ServeMux, cfg Config) {
 			out.FirstLearnedAt = &f
 		}
 		writeJSON(w, http.StatusOK, out)
+	}))
+
+	mux.HandleFunc("GET /api/cars/{id}", guard(func(w http.ResponseWriter, r *http.Request) {
+		notFound := func() { writeError(w, http.StatusNotFound, "not_found", "no such car") }
+		raw := r.PathValue("id")
+		if !carIDPattern.MatchString(raw) {
+			notFound()
+			return
+		}
+		id, err := strconv.ParseInt(raw, 10, 64)
+		if err != nil {
+			notFound()
+			return
+		}
+		rec, err := store.Car(r.Context(), id)
+		switch {
+		case errors.Is(err, catalog.ErrNotFound):
+			notFound()
+		case err != nil:
+			internalError(w, r, err)
+		default:
+			writeJSON(w, http.StatusOK, toCarDetail(rec))
+		}
 	}))
 
 	mux.HandleFunc("/api/", func(w http.ResponseWriter, _ *http.Request) {
