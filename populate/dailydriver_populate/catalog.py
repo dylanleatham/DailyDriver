@@ -10,13 +10,13 @@ from typing import Literal, Protocol
 
 import psycopg
 
-from dailydriver_populate.providers import CarRecord
+from dailydriver_populate.providers import CarResearch
 
 Outcome = Literal["new", "changed", "unchanged"]
 
 
 class Catalog(Protocol):
-    def upsert(self, record: CarRecord, photo_key: str) -> Outcome: ...
+    def upsert(self, record: CarResearch, photo_key: str) -> Outcome: ...
 
 
 _COLUMNS = (
@@ -35,19 +35,23 @@ _COLUMNS = (
     "photo_license",
 )
 
-_SELECT = f"SELECT {', '.join(_COLUMNS)}, fact_sources FROM cars WHERE slug = %s"  # noqa: S608
+_SELECT = (
+    f"SELECT id, slug, {', '.join(_COLUMNS)}, fact_sources "  # noqa: S608
+    "FROM cars WHERE brand = %s AND name = %s"
+)
 _INSERT = (
     f"INSERT INTO cars (slug, {', '.join(_COLUMNS)}, fact_sources) "  # noqa: S608
     f"VALUES (%s, {', '.join(['%s'] * len(_COLUMNS))}, %s::jsonb)"
 )
 _UPDATE = (
-    f"UPDATE cars SET {', '.join(c + ' = %s' for c in _COLUMNS)}, "  # noqa: S608
-    "fact_sources = %s::jsonb, updated_at = now() WHERE slug = %s"
+    f"UPDATE cars SET slug = %s, {', '.join(c + ' = %s' for c in _COLUMNS)}, "  # noqa: S608
+    "fact_sources = %s::jsonb, updated_at = now() WHERE id = %s"
 )
 
 
-def _values(record: CarRecord, photo_key: str) -> list[object]:
+def _values(record: CarResearch, photo_key: str) -> list[object]:
     p = record.photo
+    assert p is not None
     return [
         record.brand,
         record.name,
@@ -84,14 +88,16 @@ class PostgresCatalog:
             self._conn.rollback()
         self._conn.close()
 
-    def upsert(self, record: CarRecord, photo_key: str) -> Outcome:
+    def upsert(self, record: CarResearch, photo_key: str) -> Outcome:
         values = _values(record, photo_key)
         facts = json.dumps(record.fact_sources)
-        row = self._conn.execute(_SELECT, (record.slug,)).fetchone()
+        row = self._conn.execute(_SELECT, (record.brand, record.name)).fetchone()
         if row is None:
             self._conn.execute(_INSERT, [record.slug, *values, facts])
             return "new"
-        if list(row[:-1]) == values and row[-1] == record.fact_sources:
+        if list(row[1:-1]) == [record.slug, *values] and (
+            row[-1] == record.fact_sources
+        ):
             return "unchanged"
-        self._conn.execute(_UPDATE, [*values, facts, record.slug])
+        self._conn.execute(_UPDATE, [record.slug, *values, facts, row[0]])
         return "changed"

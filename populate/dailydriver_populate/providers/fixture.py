@@ -4,9 +4,10 @@ import json
 import struct
 import zlib
 from collections.abc import Iterable
+from dataclasses import dataclass
 from importlib import resources
 
-from dailydriver_populate.providers import CarRecord, PhotoFile
+from dailydriver_populate.providers import CarResearch, PhotoFile
 
 _SIZE = 16
 
@@ -28,10 +29,17 @@ def make_png(color: tuple[int, int, int]) -> bytes:
     )
 
 
+@dataclass(frozen=True)
+class FixtureCar(CarResearch):
+    """A fixture car always has a photo."""
+
+    photo: PhotoFile
+
+
 class FixtureProvider:
     name = "fixture"
 
-    def cars(self) -> Iterable[CarRecord]:
+    def cars(self) -> Iterable[FixtureCar]:
         text = (
             resources.files("dailydriver_populate") / "fixtures" / "cars.json"
         ).read_text(encoding="utf-8")
@@ -44,7 +52,7 @@ class FixtureProvider:
                 credit=item["credit"],
                 license=item["license"],
             )
-            yield CarRecord(
+            yield FixtureCar(
                 slug=item["slug"],
                 brand=item["brand"],
                 name=item["name"],

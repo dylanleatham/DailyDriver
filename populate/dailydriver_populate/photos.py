@@ -4,11 +4,17 @@ import hashlib
 import os
 import tempfile
 from pathlib import Path
+from typing import Protocol
 
-from dailydriver_populate.providers import CarRecord
+from dailydriver_populate.providers import CarResearch
 
 
-def photo_key(record: CarRecord) -> str:
+class PhotoWriter(Protocol):
+    def put(self, key: str, data: bytes) -> None: ...
+
+
+def photo_key(record: CarResearch) -> str:
+    assert record.photo is not None
     digest = hashlib.sha256(record.photo.data).hexdigest()[:12]
     return f"{record.slug}-{digest}.{record.photo.ext}"
 

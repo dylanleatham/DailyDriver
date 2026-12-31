@@ -3,12 +3,13 @@
 import argparse
 import os
 import sys
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from pathlib import Path
 
 from dailydriver_populate.catalog import Catalog, PostgresCatalog
-from dailydriver_populate.photos import DirPhotoWriter, photo_key
+from dailydriver_populate.photos import DirPhotoWriter, PhotoWriter, photo_key
 from dailydriver_populate.providers import Provider, get_provider
+from dailydriver_populate.validate import missing_fields
 
 
 @dataclass
@@ -17,23 +18,34 @@ class Report:
     changed: int = 0
     unchanged: int = 0
     skipped: int = 0
+    lines: list[str] = field(default_factory=list)
+
+    def totals(self) -> str:
+        return (
+            f"populate: new={self.new} changed={self.changed} "
+            f"unchanged={self.unchanged} skipped={self.skipped}"
+        )
 
 
-def run(provider: Provider, catalog: Catalog, photos: DirPhotoWriter) -> Report:
-    """Write each record's photo, then upsert the car."""
+def run(provider: Provider, catalog: Catalog, photos: PhotoWriter) -> Report:
+    """Validate each record, write its photo, then upsert the car."""
     report = Report()
     for record in provider.cars():
-        if (
-            not record.summary
-            or record.year_introduced is None
-            or not record.photo.data
-        ):
+        missing = missing_fields(record)
+        if missing:
             report.skipped += 1
+            report.lines.append(
+                f"populate: skipped {record.brand} {record.name}: "
+                f"missing {', '.join(missing)}"
+            )
             continue
+        assert record.photo is not None
         key = photo_key(record)
         photos.put(key, record.photo.data)
         outcome = catalog.upsert(record, key)
         setattr(report, outcome, getattr(report, outcome) + 1)
+        if outcome != "unchanged":
+            report.lines.append(f"populate: {outcome} {record.brand} {record.name}")
     return report
 
 
@@ -54,8 +66,7 @@ def main(argv: list[str] | None = None) -> int:
     except Exception as exc:
         print(f"populate: error: {exc}", file=sys.stderr)
         return 1
-    print(
-        f"populate: new={report.new} changed={report.changed} "
-        f"unchanged={report.unchanged} skipped={report.skipped}"
-    )
+    for line in report.lines:
+        print(line)
+    print(report.totals())
     return 0

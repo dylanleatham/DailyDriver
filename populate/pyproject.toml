@@ -32,3 +32,8 @@ select = ["E", "F", "I", "UP", "B"]
 
 [tool.mypy]
 strict = true
+
+[[tool.mypy.overrides]]
+# CarResearch.photo is optional; these tests only read the fixture's photos.
+module = ["tests.acceptance.*", "acceptance.*", "test_fixture_credit"]
+disable_error_code = ["union-attr"]
