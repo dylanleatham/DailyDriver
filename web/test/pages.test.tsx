@@ -31,7 +31,7 @@ describe("TodayPage", () => {
       .mockResolvedValueOnce(json({ state: "learned", car }));
     vi.stubGlobal("fetch", fetchMock);
     render(<TodayPage />);
-    expect(screen.getByText("Loading…")).toBeTruthy();
+    expect(screen.getByText("Loading today's car…")).toBeTruthy();
     expect((await screen.findByRole("heading", { level: 1 })).textContent).toBe(
       car.name,
     );
@@ -39,7 +39,7 @@ describe("TodayPage", () => {
       screen.getByRole("img", { name: car.name }).getAttribute("src"),
     ).toBe(car.photo_url);
     await userEvent.click(screen.getByRole("button", { name: "Got it" }));
-    expect(await screen.findByText("Learned")).toBeTruthy();
+    expect(await screen.findByText("Parked in your garage.")).toBeTruthy();
     expect(screen.queryByRole("button", { name: "Got it" })).toBeNull();
     expect(
       screen.getByRole("link", { name: "Open garage" }).getAttribute("href"),

@@ -232,3 +232,23 @@ func TestStoreErrors(t *testing.T) {
 		})
 	}
 }
+
+func TestScannedCarHasAllFacts(t *testing.T) {
+	pool := dbtest.New(t)
+	_, err := pool.Exec(context.Background(),
+		`INSERT INTO cars (slug, brand, name, summary, year_introduced, kind, photo_key,
+		   in_production, new_price_usd, photo_source_url, photo_credit, photo_license)
+		 VALUES ('x', 'B', 'X', 'sum', 2000, 'Coupe', 'x.png', true, 30000, 'https://u/x', 'Jane', 'CC0')`)
+	if err != nil {
+		t.Fatal(err)
+	}
+	got, err := catalog.NewPostgres(pool).Today(context.Background())
+	if err != nil {
+		t.Fatal(err)
+	}
+	c := got.Car
+	if c.Summary != "sum" || c.Kind != "Coupe" || !c.InProduction || c.NewPriceUSD == nil || *c.NewPriceUSD != 30000 ||
+		c.PhotoSourceURL == nil || *c.PhotoSourceURL != "https://u/x" || *c.PhotoCredit != "Jane" || *c.PhotoLicense != "CC0" {
+		t.Fatalf("got %+v", c)
+	}
+}

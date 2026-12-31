@@ -6,6 +6,7 @@ import (
 	"log/slog"
 	"net/http"
 	"net/url"
+	"strings"
 	"time"
 
 	"github.com/dylanleatham/DailyDriver/internal/catalog"
@@ -15,11 +16,18 @@ import (
 const maxBody = 1 << 10
 
 type carJSON struct {
-	ID             int64  `json:"id"`
-	Name           string `json:"name"`
-	Brand          string `json:"brand"`
-	YearIntroduced int    `json:"year_introduced"`
-	PhotoURL       string `json:"photo_url"`
+	ID             int64   `json:"id"`
+	Name           string  `json:"name"`
+	Brand          string  `json:"brand"`
+	YearIntroduced int     `json:"year_introduced"`
+	PhotoURL       string  `json:"photo_url"`
+	Summary        string  `json:"summary"`
+	Kind           string  `json:"kind"`
+	InProduction   bool    `json:"in_production"`
+	NewPriceUSD    *int    `json:"new_price_usd"`
+	PhotoCredit    *string `json:"photo_credit"`
+	PhotoSource    *string `json:"photo_source"`
+	PhotoLicense   *string `json:"photo_license"`
 }
 
 type garageCarJSON struct {
@@ -48,7 +56,37 @@ func toCar(c catalog.Car) carJSON {
 		Brand:          c.Brand,
 		YearIntroduced: c.YearIntroduced,
 		PhotoURL:       "/photos/" + url.PathEscape(c.PhotoKey),
+		Summary:        c.Summary,
+		Kind:           c.Kind,
+		InProduction:   c.InProduction,
+		NewPriceUSD:    c.NewPriceUSD,
+		PhotoCredit:    c.PhotoCredit,
+		PhotoSource:    photoSourceName(c.PhotoSourceURL),
+		PhotoLicense:   c.PhotoLicense,
 	}
+}
+
+// photoSourceName turns a photo source URL into a readable name (ADR-2).
+func photoSourceName(raw *string) *string {
+	if raw == nil || *raw == "" {
+		return nil
+	}
+	u, err := url.Parse(*raw)
+	if err != nil {
+		return nil
+	}
+	host := strings.ToLower(u.Hostname())
+	if host == "" {
+		return nil
+	}
+	for _, d := range []string{"wikimedia.org", "wikipedia.org"} {
+		if host == d || strings.HasSuffix(host, "."+d) {
+			n := "Wikimedia Commons"
+			return &n
+		}
+	}
+	host = strings.TrimPrefix(host, "www.")
+	return &host
 }
 
 func toToday(t catalog.Today) todayJSON {

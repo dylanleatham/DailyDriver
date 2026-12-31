@@ -22,11 +22,12 @@ func NewPostgres(pool *pgxpool.Pool) *Postgres {
 	return &Postgres{pool: pool}
 }
 
-const carColumns = "c.id, c.name, c.brand, c.year_introduced, c.photo_key"
+const carColumns = "c.id, c.name, c.brand, c.year_introduced, c.photo_key, c.summary, c.kind, c.in_production, c.new_price_usd, c.photo_source_url, c.photo_credit, c.photo_license"
 
 func scanCar(row pgx.Row) (Car, error) {
 	var c Car
-	err := row.Scan(&c.ID, &c.Name, &c.Brand, &c.YearIntroduced, &c.PhotoKey)
+	err := row.Scan(&c.ID, &c.Name, &c.Brand, &c.YearIntroduced, &c.PhotoKey,
+		&c.Summary, &c.Kind, &c.InProduction, &c.NewPriceUSD, &c.PhotoSourceURL, &c.PhotoCredit, &c.PhotoLicense)
 	return c, err
 }
 
@@ -145,7 +146,8 @@ func (p *Postgres) Garage(ctx context.Context) ([]LearnedCar, error) {
 	out := []LearnedCar{}
 	for rows.Next() {
 		var lc LearnedCar
-		if err := rows.Scan(&lc.ID, &lc.Name, &lc.Brand, &lc.YearIntroduced, &lc.PhotoKey, &lc.LearnedAt); err != nil {
+		if err := rows.Scan(&lc.ID, &lc.Name, &lc.Brand, &lc.YearIntroduced, &lc.PhotoKey,
+			&lc.Summary, &lc.Kind, &lc.InProduction, &lc.NewPriceUSD, &lc.PhotoSourceURL, &lc.PhotoCredit, &lc.PhotoLicense, &lc.LearnedAt); err != nil {
 			return nil, fmt.Errorf("catalog: garage: %w", err)
 		}
 		out = append(out, lc)
