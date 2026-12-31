@@ -29,6 +29,11 @@ func mountWeb(mux *http.ServeMux, cfg Config) {
 	})
 }
 
+// contentTypes overrides the system MIME table, which may lack these types.
+var contentTypes = map[string]string{
+	".woff2": "font/woff2",
+}
+
 func serveWeb(w http.ResponseWriter, r *http.Request, dir string) {
 	if dir == "" {
 		http.NotFound(w, r)
@@ -46,7 +51,12 @@ func serveWeb(w http.ResponseWriter, r *http.Request, dir string) {
 		if f, err := root.Open(rel); err == nil {
 			defer func() { _ = f.Close() }()
 			if fi, err := f.Stat(); err == nil && fi.Mode().IsRegular() {
-				if ct := mime.TypeByExtension(path.Ext(rel)); ct != "" {
+				ext := path.Ext(rel)
+				ct, ok := contentTypes[ext]
+				if !ok {
+					ct = mime.TypeByExtension(ext)
+				}
+				if ct != "" {
 					w.Header().Set("Content-Type", ct)
 				}
 				http.ServeContent(w, r, rel, fi.ModTime(), f)

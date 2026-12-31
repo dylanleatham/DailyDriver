@@ -1,0 +1,96 @@
+:root {
+  --dd-color-ground: #f2b61c;
+  --dd-color-slide-mount: #fbfaf5;
+  --dd-color-action: #c8321f;
+  --dd-color-on-action: #ffffff;
+  --dd-color-text: #23211e;
+  --dd-photo-aspect: 3 / 2;
+  --dd-min-target: 44px;
+  --dd-weight-body: 400;
+  --dd-weight-date: 500;
+  --dd-weight-bold: 700;
+  --dd-weight-car-name: 800;
+}
+
+@font-face {
+  font-family: "Barlow";
+  font-style: normal;
+  font-display: swap;
+  font-weight: 400;
+  src: url("./fonts/barlow-400.woff2") format("woff2");
+}
+
+@font-face {
+  font-family: "Barlow";
+  font-style: normal;
+  font-display: swap;
+  font-weight: 500;
+  src: url("./fonts/barlow-500.woff2") format("woff2");
+}
+
+@font-face {
+  font-family: "Barlow";
+  font-style: normal;
+  font-display: swap;
+  font-weight: 700;
+  src: url("./fonts/barlow-700.woff2") format("woff2");
+}
+
+@font-face {
+  font-family: "Barlow";
+  font-style: normal;
+  font-display: swap;
+  font-weight: 800;
+  src: url("./fonts/barlow-800.woff2") format("woff2");
+}
+
+body {
+  margin: 0;
+  background-color: var(--dd-color-ground);
+  color: var(--dd-color-text);
+  font-family: "Barlow", system-ui, sans-serif;
+  font-weight: var(--dd-weight-body);
+}
+
+.dd-header a {
+  min-height: var(--dd-min-target);
+  min-width: var(--dd-min-target);
+  font-weight: var(--dd-weight-bold);
+  color: var(--dd-color-text);
+  text-decoration-line: none;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.dd-header a[aria-current="page"] {
+  text-decoration-line: underline;
+  text-decoration-thickness: 3px;
+  text-underline-offset: 6px;
+  color: var(--dd-color-text);
+}
+
+button {
+  min-height: var(--dd-min-target);
+  min-width: var(--dd-min-target);
+  font-family: inherit;
+  font-weight: var(--dd-weight-bold);
+}
+
+a:focus-visible,
+button:focus-visible,
+[tabindex]:focus-visible {
+  outline: 2px solid var(--dd-color-text);
+  outline-offset: 2px;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
+  }
+}

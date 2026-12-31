@@ -2,6 +2,7 @@ package server
 
 import (
 	"net/http"
+	"net/http/httptest"
 	"os"
 	"path/filepath"
 	"testing"
@@ -44,5 +45,18 @@ func TestWeb(t *testing.T) {
 	}
 	if status, _ := get(t, New(Config{WebDir: t.TempDir()}), http.MethodGet, "/"); status != 404 {
 		t.Errorf("no index.html = %d, want 404", status)
+	}
+}
+
+func TestWebWoff2ContentType(t *testing.T) {
+	dir := t.TempDir()
+	if err := os.WriteFile(filepath.Join(dir, "f.woff2"), []byte("FONT"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	h := New(Config{WebDir: dir})
+	rec := httptest.NewRecorder()
+	h.ServeHTTP(rec, httptest.NewRequest(http.MethodGet, "/f.woff2", nil))
+	if got := rec.Header().Get("Content-Type"); got != "font/woff2" {
+		t.Errorf("Content-Type = %q, want font/woff2", got)
 	}
 }
