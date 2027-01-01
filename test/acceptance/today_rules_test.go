@@ -299,8 +299,9 @@ func TestTodayEmptyWhenAllLearned(t *testing.T) { // AC-11
 	if err := json.Unmarshal([]byte(strings.TrimSpace(rec.Body.String())), &body); err != nil {
 		t.Fatal(err)
 	}
-	if body["state"] != "empty" || body["car"] != nil || len(body) != 2 {
-		t.Fatalf("body = %s, want {\"state\":\"empty\",\"car\":null}", rec.Body)
+	known, ok := body["known_cars"].([]any)
+	if body["state"] != "empty" || body["car"] != nil || len(body) != 3 || !ok || len(known) != 0 {
+		t.Fatalf("body = %s, want {\"state\":\"empty\",\"car\":null,\"known_cars\":[]}", rec.Body)
 	}
 	e.wantAsked()
 }
