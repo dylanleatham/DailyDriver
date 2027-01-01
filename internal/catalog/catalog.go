@@ -48,6 +48,12 @@ var (
 	ErrNotWaitingCar = errors.New("catalog: car is not the waiting car")
 )
 
+// Counter is an optional interface of a Store: it counts every car in the
+// catalog, learned or not.
+type Counter interface {
+	CountCars(ctx context.Context) (int, error)
+}
+
 // Store is the catalog the API reads and writes.
 type Store interface {
 	Today(ctx context.Context) (Today, error)
