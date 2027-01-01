@@ -25,3 +25,10 @@ BASE_URL=http://localhost:8080 pnpm test
 
 Tag each test with the user journey it follows, such as
 `{ tag: "@create-and-follow-a-link" }`, so a failure says which journey broke.
+
+## Order of the tests
+
+`playwright.config.ts` has two projects. `learn` runs `learn-todays-car`,
+which learns the stack's one car. `garage` runs every other spec, such as
+`browse-the-garage`, and depends on `learn`: the garage tests run after
+learn-todays-car and are skipped if it fails.
