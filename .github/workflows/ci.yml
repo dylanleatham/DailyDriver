@@ -45,7 +45,9 @@ jobs:
       - name: Lint
         run: go run github.com/golangci/golangci-lint/v2/cmd/golangci-lint@v2.16.0 run ./...
       - name: Test
-        run: go test -race ./...
+        # -p 1 runs one package at a time: parallel packages share one Postgres
+        # service and can exceed its max_connections (SQLSTATE 53300).
+        run: go test -race -p 1 ./...
 
   chart:
     runs-on: ubuntu-latest

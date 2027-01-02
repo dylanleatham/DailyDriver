@@ -43,6 +43,10 @@ func (f *fakeStore) MarkLearned(ctx context.Context, id int64) (catalog.Today, e
 	return f.Today(ctx)
 }
 
+func (f *fakeStore) Car(context.Context, int64) (catalog.CarRecord, error) {
+	return catalog.CarRecord{}, catalog.ErrNotFound
+}
+
 func (f *fakeStore) Garage(ctx context.Context) ([]catalog.LearnedCar, error) {
 	if !f.learned {
 		return nil, nil

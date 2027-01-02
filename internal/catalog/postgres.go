@@ -2,11 +2,13 @@ package catalog
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"time"
 
 	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/pgtype"
 	"github.com/jackc/pgx/v5/pgxpool"
 )
 
@@ -260,6 +262,51 @@ func (p *Postgres) Garage(ctx context.Context) ([]LearnedCar, error) {
 		return nil, fmt.Errorf("catalog: garage: %w", err)
 	}
 	return out, nil
+}
+
+const carRecordSQL = `WITH l AS (
+	SELECT car_id, learned_at,
+		row_number() OVER w AS number,
+		lag(car_id) OVER w AS older_id,
+		lead(car_id) OVER w AS newer_id
+	FROM learned_cars
+	WINDOW w AS (ORDER BY learned_at, car_id)
+)
+SELECT ` + carColumns + `, c.summary, c.kind, c.in_production, c.new_price_usd, c.price_as_of,
+	c.price_source_url, c.photo_source_url, c.photo_credit, c.photo_license, c.fact_sources,
+	l.learned_at, l.number, l.newer_id, l.older_id
+FROM l JOIN cars c ON c.id = l.car_id
+WHERE l.car_id = $1`
+
+// Car returns a learned car's full record. It returns ErrNotFound when the
+// car does not exist or is not learned.
+func (p *Postgres) Car(ctx context.Context, id int64) (CarRecord, error) {
+	var r CarRecord
+	var asOf pgtype.Date
+	var sources []byte
+	err := p.pool.QueryRow(ctx, carRecordSQL, id).Scan(
+		&r.ID, &r.Name, &r.Brand, &r.YearIntroduced, &r.PhotoKey,
+		&r.Summary, &r.Kind, &r.InProduction, &r.NewPriceUSD, &asOf,
+		&r.PriceSourceURL, &r.PhotoSourceURL, &r.PhotoCredit, &r.PhotoLicense, &sources,
+		&r.LearnedAt, &r.Number, &r.NewerID, &r.OlderID)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return CarRecord{}, ErrNotFound
+	}
+	if err != nil {
+		return CarRecord{}, fmt.Errorf("catalog: car: %w", err)
+	}
+	if asOf.Valid {
+		t := asOf.Time.UTC()
+		r.PriceAsOf = &t
+	}
+	r.FactSources = []string{}
+	if err := json.Unmarshal(sources, &r.FactSources); err != nil {
+		return CarRecord{}, fmt.Errorf("catalog: car: fact_sources: %w", err)
+	}
+	if r.FactSources == nil {
+		r.FactSources = []string{}
+	}
+	return r, nil
 }
 
 // CatalogCount returns how many cars the catalog holds, learned or not.

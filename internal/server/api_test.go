@@ -16,6 +16,7 @@ import (
 type fakeStore struct {
 	today  catalog.Today
 	garage []catalog.LearnedCar
+	record catalog.CarRecord
 	err    error
 	gotID  int64
 }
@@ -26,6 +27,11 @@ func (f *fakeStore) MarkLearned(_ context.Context, id int64) (catalog.Today, err
 	return f.today, f.err
 }
 func (f *fakeStore) Garage(context.Context) ([]catalog.LearnedCar, error) { return f.garage, f.err }
+
+func (f *fakeStore) Car(_ context.Context, id int64) (catalog.CarRecord, error) {
+	f.gotID = id
+	return f.record, f.err
+}
 
 func do(t *testing.T, h http.Handler, method, path, body string) (*http.Response, string) {
 	t.Helper()
@@ -173,6 +179,47 @@ func TestGarageWithoutBrowser(t *testing.T) {
 	code, body := garageGet(t, &fakeStore{garage: garageFixture()}, "?brand=Aa")
 	if code != 200 || !strings.Contains(body, `"learned_count":3,"catalog_count":3`) {
 		t.Errorf("got %d %s", code, body)
+	}
+}
+
+const notFoundCar = `{"error":{"code":"not_found","message":"no such car"}}` + "\n"
+
+func TestCarRoute(t *testing.T) {
+	newer := int64(3)
+	price := 100
+	asOf := time.Date(2026, 12, 1, 0, 0, 0, 0, time.UTC)
+	f := &fakeStore{record: catalog.CarRecord{
+		Car: *testCar, Summary: "S", Kind: "K", NewPriceUSD: &price, PriceAsOf: &asOf,
+		LearnedAt: time.Date(2026, 1, 2, 3, 4, 5, 0, time.UTC), Number: 2, NewerID: &newer,
+	}}
+	h := New(Config{Service: "t", Store: f})
+	resp, body := do(t, h, "GET", "/api/cars/7", "")
+	if resp.StatusCode != 200 || f.gotID != 7 {
+		t.Fatalf("got %d id %d %s", resp.StatusCode, f.gotID, body)
+	}
+	for _, want := range []string{`"price_as_of":"2026-12-01"`, `"newer_id":3`, `"older_id":null`, `"fact_sources":[]`,
+		`"photo_url":"/photos/a%20b.png"`, `"number":2`, `"new_price_usd":100`, `"photo_credit":null`} {
+		if !strings.Contains(body, want) {
+			t.Errorf("body %s lacks %s", body, want)
+		}
+	}
+}
+
+func TestCarRouteNotFound(t *testing.T) {
+	for _, id := range []string{"0", "01", "-1", "abc", "1.5", "9223372036854775808", "99999999999999999999", "1%20"} {
+		f := &fakeStore{}
+		resp, body := do(t, New(Config{Service: "t", Store: f}), "GET", "/api/cars/"+id, "")
+		if resp.StatusCode != 404 || body != notFoundCar || f.gotID != 0 {
+			t.Errorf("%s: got %d %q id %d", id, resp.StatusCode, body, f.gotID)
+		}
+	}
+	resp, body := do(t, New(Config{Service: "t", Store: &fakeStore{err: catalog.ErrNotFound}}), "GET", "/api/cars/5", "")
+	if resp.StatusCode != 404 || body != notFoundCar {
+		t.Errorf("unknown: got %d %q", resp.StatusCode, body)
+	}
+	resp, body = do(t, New(Config{Service: "t", Store: &fakeStore{err: errors.New("db")}}), "GET", "/api/cars/5", "")
+	if resp.StatusCode != 500 || !strings.Contains(body, `"internal"`) {
+		t.Errorf("error: got %d %q", resp.StatusCode, body)
 	}
 }
 
