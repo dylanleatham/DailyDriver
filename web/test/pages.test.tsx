@@ -91,7 +91,9 @@ describe("GaragePage", () => {
   it("says so when empty", async () => {
     vi.stubGlobal("fetch", vi.fn().mockResolvedValue(json({ cars: [] })));
     render(<GaragePage />);
-    expect(await screen.findByText("No cars learned yet.")).toBeTruthy();
+    expect(
+      await screen.findByText("Your first car is waiting on Today."),
+    ).toBeTruthy();
   });
 });
 
@@ -106,6 +108,6 @@ describe("App", () => {
     vi.stubGlobal("fetch", vi.fn().mockResolvedValue(json({ cars: [] })));
     history.pushState({}, "", "/garage/");
     render(<App />);
-    expect(screen.getByRole("heading", { name: "Garage" })).toBeTruthy();
+    expect(screen.getByRole("status").textContent).toBe("Loading your garage…");
   });
 });

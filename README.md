@@ -40,6 +40,12 @@ stack on every pull request (`.github/workflows/ci.yml`).
 ## Endpoints
 
 - `GET /api/today`, `POST /api/today/learned`, `GET /api/garage`: the API.
+- `GET /api/garage` takes optional `sort` (`recent`, `oldest`, `az`) and
+  `brand`. It returns `{total_cars, cars, brands, learned_count,
+  catalog_count, first_learned_at}`. `total_cars` is the size of the whole
+  catalog, learned or not. `cars` is never null. Each car is `{id, name, brand,
+  year_introduced, photo_url, learned_at, is_extra, extra}`; `extra` repeats
+  `is_extra`.
 - `GET /photos/{key}`: a car photo.
 - `GET /healthz`: liveness.
 - `GET /readyz`: readiness (200 once migrations are applied and Postgres

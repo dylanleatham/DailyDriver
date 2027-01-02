@@ -161,6 +161,31 @@ func TestGarageOrder(t *testing.T) {
 	}
 }
 
+func TestGarageExtraAndCount(t *testing.T) {
+	pool := dbtest.New(t)
+	seed(t, pool, 3)
+	s := catalog.NewPostgres(pool)
+	ctx := context.Background()
+	if _, err := pool.Exec(ctx, `INSERT INTO learned_cars (car_id, learned_at, is_extra) VALUES
+		(1, '2026-01-01T00:00:00Z', false), (2, '2026-01-02T00:00:00Z', true)`); err != nil {
+		t.Fatal(err)
+	}
+	g, err := s.Garage(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(g) != 2 || !g[0].IsExtra || g[1].IsExtra {
+		t.Fatalf("garage = %+v", g)
+	}
+	n, err := s.CountCars(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if n != 3 {
+		t.Fatalf("count = %d, want 3", n)
+	}
+}
+
 func TestTodayAllLearnedIsEmpty(t *testing.T) {
 	pool := dbtest.New(t)
 	seed(t, pool, 1)

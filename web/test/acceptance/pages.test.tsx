@@ -105,7 +105,7 @@ test("garage_shows_tiles", async () => {
   ];
   vi.stubGlobal(
     "fetch",
-    vi.fn(async () => json(200, { cars })),
+    vi.fn(async () => json(200, { total_cars: 10, cars })),
   );
   render(<GaragePage />);
   const list = await screen.findByRole("list", { name: "Learned cars" });
@@ -120,17 +120,22 @@ test("garage_shows_tiles", async () => {
     );
   });
   expect(
-    screen.getByRole("heading", { level: 1, name: "Garage" }),
+    screen.getByRole("heading", { level: 1, name: "Your garage" }),
   ).toBeTruthy();
 });
 
 test("garage_empty", async () => {
   vi.stubGlobal(
     "fetch",
-    vi.fn(async () => json(200, { cars: [] })),
+    vi.fn(async () => json(200, { total_cars: 10, cars: [] })),
   );
   render(<GaragePage />);
-  expect(await screen.findByText("No cars learned yet.")).toBeTruthy();
+  expect(
+    await screen.findByText("Your first car is waiting on Today."),
+  ).toBeTruthy();
+  expect(
+    screen.getByRole("link", { name: "Go to Today" }).getAttribute("href"),
+  ).toBe("/");
   expect(screen.queryAllByRole("listitem").length).toBe(0);
 });
 

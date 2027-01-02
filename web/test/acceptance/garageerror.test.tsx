@@ -21,7 +21,9 @@ test("garageerror", async () => {
   render(<GaragePage />);
 
   const alert = await screen.findByRole("alert");
-  expect(alert.textContent).toContain("database down");
+  expect(alert.textContent).toContain("Your garage didn't load.");
+  expect(alert.textContent).not.toContain("database down");
+  expect(screen.getByRole("button", { name: "Try again" })).toBeTruthy();
   expect(screen.queryAllByTestId("car-tile")).toHaveLength(0);
   expect(screen.queryAllByRole("img")).toHaveLength(0);
 });

@@ -50,7 +50,7 @@ beforeEach(() => {
     vi.fn(async (input: unknown) => {
       const url = String(input instanceof Request ? input.url : input);
       if (url.includes("/api/garage"))
-        return approutingJson({ cars: approutingCars });
+        return approutingJson({ total_cars: 9, cars: approutingCars });
       if (url.includes("/api/today"))
         return approutingJson({ state: "empty", car: null });
       return new Response("{}", { status: 404 });
@@ -98,7 +98,7 @@ async function approutingGarageAt(path: string) {
   render(<ApprouteApp />);
   const heading = await screen.findByRole("heading", {
     level: 1,
-    name: "Garage",
+    name: "Your garage",
   });
   expect(heading).toBeTruthy();
   expect(screen.queryByText("Not found")).toBeNull();

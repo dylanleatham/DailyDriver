@@ -28,7 +28,7 @@ function garagefetchStub(cars: unknown[]) {
   const fn = vi.fn<(input: unknown, init?: RequestInit) => Promise<Response>>(
     () =>
       Promise.resolve(
-        new Response(JSON.stringify({ cars }), {
+        new Response(JSON.stringify({ total_cars: 5, cars }), {
           status: 200,
           headers: { "Content-Type": "application/json" },
         }),
@@ -69,7 +69,7 @@ test("onegetwithcars", async () => {
 test("onegetwhenempty", async () => {
   const fn = garagefetchStub([]);
   render(createElement(GaragePage));
-  await screen.findByText("No cars learned yet.");
+  await screen.findByText("Your first car is waiting on Today.");
   await garagefetchSettle();
   expect(fn).toHaveBeenCalledTimes(1);
   const [input, init] = fn.mock.calls[0] as [unknown, RequestInit | undefined];

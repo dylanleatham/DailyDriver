@@ -26,6 +26,7 @@ beforeEach(() => {
       if (url.includes("/api/garage")) {
         return Promise.resolve(
           slashesJson({
+            total_cars: 5,
             cars: [{ ...slashesCar, learned_at: "2026-12-24T19:07:20.661Z" }],
           }),
         );
@@ -52,7 +53,7 @@ function slashesRenderAt(path: string): void {
 test("garage_double_slash", async () => {
   slashesRenderAt("/garage//");
   expect(
-    await screen.findByRole("heading", { level: 1, name: "Garage" }),
+    await screen.findByRole("heading", { level: 1, name: "Your garage" }),
   ).toBeTruthy();
   expect(screen.queryByText("Not found")).toBeNull();
 });

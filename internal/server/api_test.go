@@ -27,6 +27,15 @@ func (f *fakeStore) MarkLearned(_ context.Context, id int64) (catalog.Today, err
 }
 func (f *fakeStore) Garage(context.Context) ([]catalog.LearnedCar, error) { return f.garage, f.err }
 
+// countStore is a fakeStore that also implements catalog.Counter.
+type countStore struct {
+	fakeStore
+	n        int
+	countErr error
+}
+
+func (c *countStore) CountCars(context.Context) (int, error) { return c.n, c.countErr }
+
 func do(t *testing.T, h http.Handler, method, path, body string) (*http.Response, string) {
 	t.Helper()
 	req := httptest.NewRequestWithContext(t.Context(), method, path, strings.NewReader(body))
@@ -44,7 +53,7 @@ func TestAPI(t *testing.T) {
 	learnedAt := time.Date(2026, 12, 24, 19, 7, 20, 661e6, time.UTC)
 	tests := []struct {
 		name         string
-		store        *fakeStore
+		store        catalog.Store
 		method, path string
 		body         string
 		status       int
@@ -65,7 +74,16 @@ func TestAPI(t *testing.T) {
 		{"learned no waiting", &fakeStore{err: catalog.ErrNoWaitingCar}, "POST", "/api/today/learned", `{"car_id":7}`, 409, `"no_waiting_car"`},
 		{"learned not waiting", &fakeStore{err: catalog.ErrNotWaitingCar}, "POST", "/api/today/learned", `{"car_id":7}`, 409, `"not_waiting_car"`},
 		{"learned error", &fakeStore{err: errors.New("db")}, "POST", "/api/today/learned", `{"car_id":7}`, 500, `"internal"`},
-		{"garage empty", &fakeStore{}, "GET", "/api/garage", "", 200, `{"cars":[],"brands":[],"learned_count":0,"catalog_count":0,"first_learned_at":null}`},
+		{"garage empty", &fakeStore{}, "GET", "/api/garage", "", 200, `{"total_cars":0,"cars":[],"brands":[],"learned_count":0,"catalog_count":0,"first_learned_at":null}`},
+		{"garage extra", &fakeStore{garage: []catalog.LearnedCar{{Car: *testCar, LearnedAt: learnedAt, IsExtra: true}}}, "GET", "/api/garage", "", 200,
+			`"extra":true`},
+		{"garage not extra", &fakeStore{garage: []catalog.LearnedCar{{Car: *testCar, LearnedAt: learnedAt}}}, "GET", "/api/garage", "", 200,
+			`"extra":false`},
+		{"garage total falls back to learned", &fakeStore{garage: []catalog.LearnedCar{{Car: *testCar, LearnedAt: learnedAt}}}, "GET", "/api/garage", "", 200,
+			`"total_cars":1,`},
+		{"garage total from counter", &countStore{fakeStore: fakeStore{}, n: 9}, "GET", "/api/garage", "", 200,
+			`{"total_cars":9,"cars":[]`},
+		{"garage count error", &countStore{countErr: errors.New("db")}, "GET", "/api/garage", "", 500, `"internal"`},
 		{"garage", &fakeStore{garage: []catalog.LearnedCar{{Car: *testCar, LearnedAt: learnedAt}}}, "GET", "/api/garage", "", 200,
 			`"learned_at":"2026-12-24T19:07:20.661Z"`},
 		{"garage error", &fakeStore{err: errors.New("db")}, "GET", "/api/garage", "", 500, `"internal"`},
@@ -142,7 +160,7 @@ func TestGarageParams(t *testing.T) {
 		{"empty sort", "?sort=", `"cars":[{"id":3,`},
 		{"oldest", "?sort=oldest", `"cars":[{"id":1,`},
 		{"az", "?sort=az", `"cars":[{"id":2,`},
-		{"brand filter", "?brand=Aa", `"cars":[{"id":2,"name":"alpha","brand":"Aa","year_introduced":1990,"photo_url":"/photos/k.png","learned_at":"2026-12-02T08:00:00Z","is_extra":false}],"brands":["Aa","Bb"],"learned_count":3,"catalog_count":50,"first_learned_at":"2026-12-01T08:00:00Z"}`},
+		{"brand filter", "?brand=Aa", `"cars":[{"id":2,"name":"alpha","brand":"Aa","year_introduced":1990,"photo_url":"/photos/k.png","learned_at":"2026-12-02T08:00:00Z","is_extra":false,"extra":false}],"brands":["Aa","Bb"],"learned_count":3,"catalog_count":50,"first_learned_at":"2026-12-01T08:00:00Z"}`},
 		{"unknown brand", "?brand=Nope", `"cars":[],"brands":["Aa","Bb"],"learned_count":3`},
 		{"extra flag", "?brand=Bb", `"is_extra":true`},
 	}

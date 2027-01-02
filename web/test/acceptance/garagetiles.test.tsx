@@ -6,7 +6,7 @@ import { GaragePage } from "../../src/GaragePage";
 
 const garageTiles = () =>
   document.querySelectorAll("li[data-testid='car-tile']");
-const garageEmptyText = "No cars learned yet.";
+const garageEmptyText = "Your first car is waiting on Today.";
 
 function garageCar(id: number, name: string) {
   return {
@@ -60,7 +60,7 @@ test("pending", async () => {
 test("empty", async () => {
   garageStub(() =>
     Promise.resolve(
-      new Response(JSON.stringify({ cars: [] }), {
+      new Response(JSON.stringify({ total_cars: 5, cars: [] }), {
         status: 200,
         headers: { "Content-Type": "application/json" },
       }),

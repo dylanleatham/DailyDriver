@@ -26,9 +26,11 @@ type garageCarJSON struct {
 	carJSON
 	LearnedAt string `json:"learned_at"`
 	IsExtra   bool   `json:"is_extra"`
+	Extra     bool   `json:"extra"`
 }
 
 type garageJSON struct {
+	TotalCars      int             `json:"total_cars"`
 	Cars           []garageCarJSON `json:"cars"`
 	Brands         []string        `json:"brands"`
 	LearnedCount   int             `json:"learned_count"`
@@ -152,8 +154,16 @@ func mountAPI(mux *http.ServeMux, cfg Config) {
 				return
 			}
 		}
+		total := catalogCount
+		if counter, ok := store.(catalog.Counter); ok {
+			if total, err = counter.CountCars(r.Context()); err != nil {
+				internalError(w, r, err)
+				return
+			}
+		}
 		view := catalog.BuildGarage(cars, catalog.GarageQuery{Brand: q.Get("brand"), Sort: sort}, catalogCount)
 		out := garageJSON{
+			TotalCars:    total,
 			Cars:         make([]garageCarJSON, 0, len(view.Cars)),
 			Brands:       append([]string{}, view.Brands...),
 			LearnedCount: view.LearnedCount,
@@ -164,6 +174,7 @@ func mountAPI(mux *http.ServeMux, cfg Config) {
 				carJSON:   toCar(c.Car),
 				LearnedAt: c.LearnedAt.UTC().Format(time.RFC3339Nano),
 				IsExtra:   c.IsExtra,
+				Extra:     c.IsExtra,
 			})
 		}
 		if view.FirstLearnedAt != nil {

@@ -1,0 +1,31 @@
+body {
+  background: #f2b61c;
+  color: #23211e;
+}
+.garage-wall {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(220px, 1fr));
+  gap: 16px;
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+.garage-tile {
+  display: block;
+  background: #fbfaf5;
+  color: #23211e;
+  padding: 8px;
+  text-decoration: none;
+}
+.garage-mount {
+  background: #fbfaf5;
+}
+.garage-tile h2,
+.garage-tile p {
+  margin: 4px 0;
+}
+.garage-extra {
+  background: #23211e;
+  color: #fbfaf5;
+  padding: 2px 6px;
+}

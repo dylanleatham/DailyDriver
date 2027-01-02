@@ -22,6 +22,7 @@ type Postgres struct {
 var (
 	_ Store   = (*Postgres)(nil)
 	_ Browser = (*Postgres)(nil)
+	_ Counter = (*Postgres)(nil)
 )
 
 // Option configures a Postgres store.
@@ -52,6 +53,15 @@ func WithLocation(loc *time.Location) Option {
 			p.loc = loc
 		}
 	}
+}
+
+// CountCars returns the number of cars in the catalog.
+func (p *Postgres) CountCars(ctx context.Context) (int, error) {
+	var n int
+	if err := p.pool.QueryRow(ctx, "SELECT count(*) FROM cars").Scan(&n); err != nil {
+		return 0, fmt.Errorf("catalog: count cars: %w", err)
+	}
+	return n, nil
 }
 
 // NewPostgres returns a Store on pool.
