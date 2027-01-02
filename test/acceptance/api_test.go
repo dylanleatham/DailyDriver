@@ -142,13 +142,20 @@ func TestTodayWaiting(t *testing.T) {
 func TestTodayRandom(t *testing.T) {
 	seen := map[int64]bool{}
 	for i := 0; i < 50; i++ {
-		e := newEnv(t)
-		e.seed(3)
-		td := e.today(t)
-		if td.Car == nil {
-			t.Fatal("no car")
+		// Each fresh database is closed when its subtest ends, so the
+		// connections of earlier iterations do not pile up until the test does.
+		t.Run(fmt.Sprintf("db-%d", i), func(t *testing.T) {
+			e := newEnv(t)
+			e.seed(3)
+			td := e.today(t)
+			if td.Car == nil {
+				t.Fatal("no car")
+			}
+			seen[td.Car.ID] = true
+		})
+		if t.Failed() {
+			return
 		}
-		seen[td.Car.ID] = true
 	}
 	if len(seen) < 2 {
 		t.Fatalf("first car was identical in 50 fresh databases: %v", seen)
