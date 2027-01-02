@@ -157,7 +157,7 @@ func TestCarsAPIUnknownIs404(t *testing.T) {
 	ids := e.seed(2)
 	e.exec(`INSERT INTO learned_cars (car_id, learned_at) VALUES ($1, now())`, ids[0])
 	x := ids[1]
-	e.exec(`UPDATE cars SET name='Secret Xname', brand='Secret Xbrand', summary='Secret Xsummary', photo_key='secretx-abcdef123456.png' WHERE id=$1`, x)
+	e.exec(`UPDATE cars SET name='Secret Xname', brand='Secret Xbrand', summary='Secret Xsummary', photo_key='hidden-photo.png' WHERE id=$1`, x)
 
 	const wantBody = `{"error":{"code":"not_found","message":"no such car"}}` + "\n"
 	paths := []string{"/api/cars/" + carsAPIID(x), "/api/cars/999999", "/api/cars/abc", "/api/cars/0", "/api/cars/-1", "/api/cars/1.5",
@@ -177,7 +177,7 @@ func TestCarsAPIUnknownIs404(t *testing.T) {
 		} else if body != first {
 			t.Errorf("%s: body differs from unlearned-car body", p)
 		}
-		for _, s := range []string{"Secret Xname", "Secret Xbrand", "Secret Xsummary", "secretx-abcdef123456"} {
+		for _, s := range []string{"Secret Xname", "Secret Xbrand", "Secret Xsummary", "hidden-photo"} {
 			if strings.Contains(body, s) {
 				t.Errorf("%s: body leaks %q", p, s)
 			}
