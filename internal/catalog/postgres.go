@@ -112,20 +112,68 @@ func (p *Postgres) knownCars(ctx context.Context, tx pgx.Tx, shown Car) ([]Known
 	return out, rows.Err()
 }
 
-// view returns car in state, with the known cars ranked for it.
-func (p *Postgres) view(ctx context.Context, tx pgx.Tx, car Car, state State) (Today, error) {
-	known, err := p.knownCars(ctx, tx, car)
+// todayRow is the locked today_state row.
+type todayRow struct {
+	carID    *int64
+	knownFor *int64
+	knownIDs []int64
+}
+
+func knownIDs(known []KnownCar) []int64 {
+	ids := make([]int64, 0, len(known))
+	for _, k := range known {
+		ids = append(ids, k.ID)
+	}
+	return ids
+}
+
+// storedKnown loads the stored ids in stored order, dropping any no longer learned.
+func (p *Postgres) storedKnown(ctx context.Context, tx pgx.Tx, shown Car, ids []int64) ([]KnownCar, error) {
+	out := []KnownCar{}
+	if len(ids) == 0 {
+		return out, nil
+	}
+	rows, err := tx.Query(ctx, "SELECT "+carColumns+`
+		FROM unnest($1::bigint[]) WITH ORDINALITY AS k(id, ord)
+		JOIN cars c ON c.id = k.id
+		JOIN learned_cars l ON l.car_id = c.id
+		ORDER BY k.ord`, ids)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	for rows.Next() {
+		c, err := scanCar(rows)
+		if err != nil {
+			return nil, err
+		}
+		out = append(out, KnownCar{Car: c, Reason: Reason(shown, c)})
+	}
+	return out, rows.Err()
+}
+
+// view returns car in state. The stored known set is used when it was ranked
+// for car; otherwise the set is ranked now and stored.
+func (p *Postgres) view(ctx context.Context, tx pgx.Tx, car Car, state State, row todayRow) (Today, error) {
+	var known []KnownCar
+	var err error
+	if row.knownFor != nil && *row.knownFor == car.ID {
+		known, err = p.storedKnown(ctx, tx, car, row.knownIDs)
+	} else if known, err = p.knownCars(ctx, tx, car); err == nil {
+		_, err = tx.Exec(ctx, "UPDATE today_state SET known_car_ids = $1, known_for_car_id = $2 WHERE id = 1", knownIDs(known), car.ID)
+	}
 	if err != nil {
 		return Today{}, err
 	}
 	return Today{State: state, Car: &car, KnownCars: known}, nil
 }
 
-// lockState locks the today_state row and returns the waiting car id, if any.
-func lockState(ctx context.Context, tx pgx.Tx) (*int64, error) {
-	var id *int64
-	err := tx.QueryRow(ctx, "SELECT car_id FROM today_state WHERE id = 1 FOR UPDATE").Scan(&id)
-	return id, err
+// lockState locks the today_state row and returns it.
+func lockState(ctx context.Context, tx pgx.Tx) (todayRow, error) {
+	var r todayRow
+	err := tx.QueryRow(ctx, "SELECT car_id, known_for_car_id, known_car_ids FROM today_state WHERE id = 1 FOR UPDATE").
+		Scan(&r.carID, &r.knownFor, &r.knownIDs)
+	return r, err
 }
 
 // pacificDate is t's calendar date in the store's zone, as midnight UTC so
@@ -140,10 +188,11 @@ func (p *Postgres) pacificDate(t time.Time) time.Time {
 func (p *Postgres) Today(ctx context.Context) (Today, error) {
 	var out Today
 	err := pgx.BeginFunc(ctx, p.pool, func(tx pgx.Tx) error {
-		id, err := lockState(ctx, tx)
+		row, err := lockState(ctx, tx)
 		if err != nil {
 			return err
 		}
+		id := row.carID
 		now := p.clock.Now()
 		if id != nil {
 			car, err := p.car(ctx, tx, *id)
@@ -153,14 +202,14 @@ func (p *Postgres) Today(ctx context.Context) (Today, error) {
 			var learnedAt time.Time
 			err = tx.QueryRow(ctx, "SELECT learned_at FROM learned_cars WHERE car_id = $1", *id).Scan(&learnedAt)
 			if errors.Is(err, pgx.ErrNoRows) {
-				out, err = p.view(ctx, tx, car, StateWaiting)
+				out, err = p.view(ctx, tx, car, StateWaiting, row)
 				return err
 			}
 			if err != nil {
 				return err
 			}
 			if !p.pacificDate(learnedAt).Before(p.pacificDate(now)) {
-				out, err = p.view(ctx, tx, car, StateLearned)
+				out, err = p.view(ctx, tx, car, StateLearned, row)
 				return err
 			}
 		}
@@ -182,15 +231,20 @@ func (p *Postgres) Today(ctx context.Context) (Today, error) {
 			ORDER BY id OFFSET $1 LIMIT 1`, idx).Scan(&picked); err != nil {
 			return err
 		}
-		if _, err := tx.Exec(ctx, "UPDATE today_state SET car_id = $1, offered_at = $2 WHERE id = 1", picked, now); err != nil {
-			return err
-		}
 		car, err := p.car(ctx, tx, picked)
 		if err != nil {
 			return err
 		}
-		out, err = p.view(ctx, tx, car, StateWaiting)
-		return err
+		known, err := p.knownCars(ctx, tx, car)
+		if err != nil {
+			return err
+		}
+		if _, err := tx.Exec(ctx, "UPDATE today_state SET car_id = $1, offered_at = $2, known_car_ids = $3, known_for_car_id = $1 WHERE id = 1",
+			picked, now, knownIDs(known)); err != nil {
+			return err
+		}
+		out = Today{State: StateWaiting, Car: &car, KnownCars: known}
+		return nil
 	})
 	if err != nil {
 		return Today{}, fmt.Errorf("catalog: today: %w", err)
@@ -203,10 +257,11 @@ func (p *Postgres) Today(ctx context.Context) (Today, error) {
 func (p *Postgres) MarkLearned(ctx context.Context, carID int64) (Today, error) {
 	var out Today
 	err := pgx.BeginFunc(ctx, p.pool, func(tx pgx.Tx) error {
-		id, err := lockState(ctx, tx)
+		row, err := lockState(ctx, tx)
 		if err != nil {
 			return err
 		}
+		id := row.carID
 		if id == nil {
 			return ErrNoWaitingCar
 		}
@@ -227,7 +282,7 @@ func (p *Postgres) MarkLearned(ctx context.Context, carID int64) (Today, error) 
 		if err != nil {
 			return err
 		}
-		out, err = p.view(ctx, tx, car, StateLearned)
+		out, err = p.view(ctx, tx, car, StateLearned, row)
 		return err
 	})
 	if err != nil {
