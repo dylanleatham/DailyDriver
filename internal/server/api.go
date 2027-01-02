@@ -39,6 +39,16 @@ type garageJSON struct {
 type todayJSON struct {
 	State catalog.State `json:"state"`
 	Car   *carJSON      `json:"car"`
+
+	KnownCars []knownCarJSON `json:"known_cars"`
+}
+
+type knownCarJSON struct {
+	ID             int64  `json:"id"`
+	Name           string `json:"name"`
+	YearIntroduced int    `json:"year_introduced"`
+	PhotoURL       string `json:"photo_url"`
+	Reason         string `json:"reason"`
 }
 
 type errorBody struct {
@@ -61,10 +71,19 @@ func toCar(c catalog.Car) carJSON {
 }
 
 func toToday(t catalog.Today) todayJSON {
-	out := todayJSON{State: t.State}
+	out := todayJSON{State: t.State, KnownCars: make([]knownCarJSON, 0, len(t.KnownCars))}
 	if t.Car != nil {
 		c := toCar(*t.Car)
 		out.Car = &c
+	}
+	for _, k := range t.KnownCars {
+		out.KnownCars = append(out.KnownCars, knownCarJSON{
+			ID:             k.ID,
+			Name:           k.Name,
+			YearIntroduced: k.YearIntroduced,
+			PhotoURL:       "/photos/" + url.PathEscape(k.PhotoKey),
+			Reason:         k.Reason,
+		})
 	}
 	return out
 }

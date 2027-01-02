@@ -70,11 +70,11 @@ func NewPostgres(pool *pgxpool.Pool, opts ...Option) *Postgres {
 	return p
 }
 
-const carColumns = "c.id, c.name, c.brand, c.year_introduced, c.photo_key"
+const carColumns = "c.id, c.name, c.brand, c.year_introduced, c.photo_key, c.kind"
 
 func scanCar(row pgx.Row) (Car, error) {
 	var c Car
-	err := row.Scan(&c.ID, &c.Name, &c.Brand, &c.YearIntroduced, &c.PhotoKey)
+	err := row.Scan(&c.ID, &c.Name, &c.Brand, &c.YearIntroduced, &c.PhotoKey, &c.Kind)
 	return c, err
 }
 
@@ -86,6 +86,39 @@ func (p *Postgres) isLearned(ctx context.Context, tx pgx.Tx, id int64) (bool, er
 	var ok bool
 	err := tx.QueryRow(ctx, "SELECT EXISTS (SELECT 1 FROM learned_cars WHERE car_id = $1)", id).Scan(&ok)
 	return ok, err
+}
+
+// knownCars returns up to three learned cars other than shown, best first:
+// same brand, same kind, closest year, most recently learned, higher id.
+func (p *Postgres) knownCars(ctx context.Context, tx pgx.Tx, shown Car) ([]KnownCar, error) {
+	rows, err := tx.Query(ctx, "SELECT "+carColumns+`
+		FROM learned_cars l JOIN cars c ON c.id = l.car_id
+		WHERE c.id <> $1
+		ORDER BY (c.brand = $2) DESC, (c.kind = $3) DESC,
+			abs(c.year_introduced - $4) ASC, l.learned_at DESC, c.id DESC
+		LIMIT 3`, shown.ID, shown.Brand, shown.Kind, shown.YearIntroduced)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	out := []KnownCar{}
+	for rows.Next() {
+		c, err := scanCar(rows)
+		if err != nil {
+			return nil, err
+		}
+		out = append(out, KnownCar{Car: c, Reason: Reason(shown, c)})
+	}
+	return out, rows.Err()
+}
+
+// view returns car in state, with the known cars ranked for it.
+func (p *Postgres) view(ctx context.Context, tx pgx.Tx, car Car, state State) (Today, error) {
+	known, err := p.knownCars(ctx, tx, car)
+	if err != nil {
+		return Today{}, err
+	}
+	return Today{State: state, Car: &car, KnownCars: known}, nil
 }
 
 // lockState locks the today_state row and returns the waiting car id, if any.
@@ -120,15 +153,15 @@ func (p *Postgres) Today(ctx context.Context) (Today, error) {
 			var learnedAt time.Time
 			err = tx.QueryRow(ctx, "SELECT learned_at FROM learned_cars WHERE car_id = $1", *id).Scan(&learnedAt)
 			if errors.Is(err, pgx.ErrNoRows) {
-				out = Today{State: StateWaiting, Car: &car}
-				return nil
+				out, err = p.view(ctx, tx, car, StateWaiting)
+				return err
 			}
 			if err != nil {
 				return err
 			}
 			if !p.pacificDate(learnedAt).Before(p.pacificDate(now)) {
-				out = Today{State: StateLearned, Car: &car}
-				return nil
+				out, err = p.view(ctx, tx, car, StateLearned)
+				return err
 			}
 		}
 		var n int
@@ -136,7 +169,7 @@ func (p *Postgres) Today(ctx context.Context) (Today, error) {
 			return err
 		}
 		if n == 0 {
-			out = Today{State: StateEmpty}
+			out = Today{State: StateEmpty, KnownCars: []KnownCar{}}
 			return nil
 		}
 		idx := p.rand.IntN(n)
@@ -156,8 +189,8 @@ func (p *Postgres) Today(ctx context.Context) (Today, error) {
 		if err != nil {
 			return err
 		}
-		out = Today{State: StateWaiting, Car: &car}
-		return nil
+		out, err = p.view(ctx, tx, car, StateWaiting)
+		return err
 	})
 	if err != nil {
 		return Today{}, fmt.Errorf("catalog: today: %w", err)
@@ -194,8 +227,8 @@ func (p *Postgres) MarkLearned(ctx context.Context, carID int64) (Today, error) 
 		if err != nil {
 			return err
 		}
-		out = Today{State: StateLearned, Car: &car}
-		return nil
+		out, err = p.view(ctx, tx, car, StateLearned)
+		return err
 	})
 	if err != nil {
 		if errors.Is(err, ErrNoWaitingCar) || errors.Is(err, ErrNotWaitingCar) {
@@ -218,7 +251,7 @@ func (p *Postgres) Garage(ctx context.Context) ([]LearnedCar, error) {
 	out := []LearnedCar{}
 	for rows.Next() {
 		var lc LearnedCar
-		if err := rows.Scan(&lc.ID, &lc.Name, &lc.Brand, &lc.YearIntroduced, &lc.PhotoKey, &lc.LearnedAt, &lc.IsExtra); err != nil {
+		if err := rows.Scan(&lc.ID, &lc.Name, &lc.Brand, &lc.YearIntroduced, &lc.PhotoKey, &lc.Kind, &lc.LearnedAt, &lc.IsExtra); err != nil {
 			return nil, fmt.Errorf("catalog: garage: %w", err)
 		}
 		out = append(out, lc)

@@ -111,6 +111,16 @@ func TestMarkLearnedConcurrent(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	// Cap the pool at two connections: the six calls still run concurrently and
+	// race for the same row, but the test holds fewer slots on a shared server.
+	cfg := pool.Config()
+	cfg.MaxConns = 2
+	capped, err := pgxpool.NewWithConfig(ctx, cfg)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(capped.Close)
+	s = catalog.NewPostgres(capped)
 	var wg sync.WaitGroup
 	errs := make([]error, 6)
 	for i := range errs {

@@ -51,9 +51,12 @@ func TestAPI(t *testing.T) {
 		want         string
 	}{
 		{"today waiting", &fakeStore{today: catalog.Today{State: catalog.StateWaiting, Car: testCar}}, "GET", "/api/today", "", 200,
-			`{"state":"waiting","car":{"id":7,"name":"A B","brand":"Br","year_introduced":1999,"photo_url":"/photos/a%20b.png"}}`},
+			`{"state":"waiting","car":{"id":7,"name":"A B","brand":"Br","year_introduced":1999,"photo_url":"/photos/a%20b.png"},"known_cars":[]}` + "\n"},
+		{"today known cars", &fakeStore{today: catalog.Today{State: catalog.StateWaiting, Car: testCar, KnownCars: []catalog.KnownCar{
+			{Car: catalog.Car{ID: 3, Name: "K", Brand: "Br", YearIntroduced: 1998, PhotoKey: "k b.png"}, Reason: "Also a Br"}}}}, "GET", "/api/today", "", 200,
+			`"known_cars":[{"id":3,"name":"K","year_introduced":1998,"photo_url":"/photos/k%20b.png","reason":"Also a Br"}]}` + "\n"},
 		{"today empty", &fakeStore{today: catalog.Today{State: catalog.StateEmpty}}, "GET", "/api/today", "", 200,
-			`{"state":"empty","car":null}`},
+			`{"state":"empty","car":null,"known_cars":[]}` + "\n"},
 		{"today error", &fakeStore{err: errors.New("db")}, "GET", "/api/today", "", 500,
 			`{"error":{"code":"internal","message":"internal error"}}`},
 		{"learned ok", &fakeStore{today: catalog.Today{State: catalog.StateLearned, Car: testCar}}, "POST", "/api/today/learned", `{"car_id":7}`, 200,

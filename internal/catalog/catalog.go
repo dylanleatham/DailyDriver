@@ -14,6 +14,7 @@ type Car struct {
 	Brand          string
 	YearIntroduced int
 	PhotoKey       string
+	Kind           string
 }
 
 // State is where today's car stands.
@@ -27,9 +28,18 @@ const (
 )
 
 // Today is today's car and its state. Car is nil only when State is empty.
+// KnownCars holds up to three learned cars ranked for Car.
 type Today struct {
-	State State
-	Car   *Car
+	State     State
+	Car       *Car
+	KnownCars []KnownCar
+}
+
+// KnownCar is a learned car shown with today's car, with the reason it was
+// picked.
+type KnownCar struct {
+	Car
+	Reason string
 }
 
 // LearnedCar is a car in the garage.
